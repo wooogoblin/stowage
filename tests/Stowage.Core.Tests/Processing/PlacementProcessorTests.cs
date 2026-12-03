@@ -212,7 +212,13 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.CategoryId, Is.EqualTo(movies));
             Assert.That(placement.Reason, Is.EqualTo("Категория выбрана вручную"));
             Assert.That(placement.DestinationRoot, Is.EqualTo("VIDEO/Movies"));
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача", "План обновлён" }));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] {
+                    "Найдена раздача",
+                    "Имя не подошло под разбор категории «Фильмы»: 1 файл разложено как в раздаче.",
+                    "План обновлён"
+                }));
         }
 
         [Test]

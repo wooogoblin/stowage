@@ -8,12 +8,18 @@ export default defineConfig({
     workers: 1,
     forbidOnly: !!process.env.CI,
     retries: 0,
-    reporter: [["list"], ["html", { open: "never", outputFolder: "playwright-report" }]],
+    reporter: [
+        ["list"],
+        ["html", { open: "never", outputFolder: "playwright-report" }],
+        ...(process.env.CI
+            ? ([["github"], ["json", { outputFile: "reports/e2e.json" }]] as const)
+            : []),
+    ],
     timeout: 30_000,
     expect: { timeout: 5_000 },
     use: {
         baseURL: `http://127.0.0.1:${port}`,
-        channel: "chrome",
+        channel: process.env.CI ? undefined : "chrome",
         locale: "ru-RU",
         timezoneId: "UTC",
         trace: "retain-on-failure",

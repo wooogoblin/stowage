@@ -22,10 +22,10 @@ describe("templatePresets", () => {
             },
             {
                 template: "{title} ({year})",
-                namePattern: String.raw`^(?<title>.+?)[ ._(\[]+(?<year>(?:19|20)[0-9]{2})(?![0-9])`,
+                namePattern: String.raw`^(?<title>.+)[ ._(\[]+(?<year>(?:19|20)[0-9]{2})(?![0-9])`,
                 matchEachFile: false,
                 keepSubfolders: true,
-                nameMismatchPolicy: "Skip",
+                nameMismatchPolicy: "PreserveStructure",
             },
             {
                 template: "{artist}/{year} - {album}",

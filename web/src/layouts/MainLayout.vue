@@ -89,6 +89,9 @@
                     </q-item-section>
                 </q-item>
             </q-list>
+            <div v-if="version" class="app-version text-caption q-px-md q-pb-sm">
+                Stowage {{ version }}
+            </div>
         </q-drawer>
 
         <q-page-container>
@@ -101,6 +104,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useQuasar } from "quasar";
 import { useRouter } from "vue-router";
+import { healthApi } from "@/api/health";
 import ModeBadge from "@/components/ModeBadge.vue";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
@@ -115,6 +119,7 @@ const $q = useQuasar();
 const menuBreakpoint = 1000;
 const menuOpen = ref(false);
 const headerHeight = ref(50);
+const version = ref<string | null>(null);
 const now = ref(new Date());
 let clock: ReturnType<typeof setInterval> | null = null;
 
@@ -190,6 +195,10 @@ onMounted(() => {
     void settings.load();
     clock = setInterval(() => (now.value = new Date()), 30000);
     window.addEventListener("beforeunload", warnAboutUnsavedSettings);
+    healthApi
+        .get()
+        .then(health => (version.value = health.version))
+        .catch(() => (version.value = null));
 });
 
 onBeforeUnmount(() => {

@@ -1,0 +1,35 @@
+name: Bug report
+description: Something works wrong or not at all
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Stowage version
+      description: Shown at the bottom of the menu, e.g. 0.1.0.
+    validations:
+      required: true
+  - type: input
+    id: transmission
+    attributes:
+      label: Transmission version
+      description: Shown in the tooltip of the connection indicator in the header.
+  - type: input
+    id: platform
+    attributes:
+      label: Server
+      description: OS or NAS distribution, CPU architecture, how the container is run.
+      placeholder: OpenMediaVault 7, amd64, Compose plugin
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Output of `docker logs stowage` around the problem. Remove anything private.
+      render: text

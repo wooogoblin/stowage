@@ -18,10 +18,9 @@ if(args.Length > 0 && args[0] == "plan") {
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 builder.Configuration.AddEnvironmentVariables("STOWAGE_");
-builder.Host.UseDefaultServiceProvider((context, options) => {
+builder.Host.UseDefaultServiceProvider((context, options) =>
     options.ValidateScopes = options.ValidateOnBuild = context.HostingEnvironment.IsDevelopment()
-        || context.HostingEnvironment.IsEnvironment("Testing");
-});
+        || context.HostingEnvironment.IsEnvironment("Testing"));
 ConfigureServices(builder);
 
 WebApplication app = builder.Build();

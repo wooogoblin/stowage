@@ -1,110 +1,97 @@
 # Stowage
 
-Stowage раскладывает завершённые раздачи Transmission по библиотекам на домашнем сервере или NAS (например, OpenMediaVault). Раздача классифицируется по правилам (метки, трекер, имя, расширения), для неё строится план «источник → назначение» по правилам категории, после чего файлы раскладываются в библиотеку. Transmission продолжает сидировать исходные файлы. Исходная раздача удаляется из Transmission только когда это разрешено очисткой категории и все файлы проверены.
+[![ci](https://github.com/wooogoblin/stowage/actions/workflows/ci.yml/badge.svg)](https://github.com/wooogoblin/stowage/actions/workflows/ci.yml)
+[![license](https://img.shields.io/github/license/wooogoblin/stowage)](LICENSE)
 
-Файлы раскладываются тремя способами: «Жёсткая ссылка» (по умолчанию, место не тратится), «Копия» (для другой файловой системы или меняющихся файлов, сохраняет время изменения) и «Переместить» (ссылка и немедленное удаление раздачи вместе с данными). Режимы работы: «Пробный» (только планы, на диске ничего не меняется, включён по умолчанию), «С подтверждением» (раскладка по кнопке) и «Автоматически».
+[Русская версия](README.ru.md)
 
-## Требования
+Stowage files finished Transmission downloads into your media library. Each download is matched to a category by rules: labels, tracker, name pattern or file types. Stowage then plans where every file goes, for example `Movies/Dune Part Two (2024)/…` or `Series/Severance/Season 02/…`, and creates hardlinks there. Transmission keeps seeding the original files, and the library takes no extra space.
 
-- Linux-сервер с Docker и Docker Compose (например, OpenMediaVault 7 с плагином Compose). Образ собран для `amd64` и `arm64`.
-- Transmission 4.0 или 4.1 (формат RPC определяется автоматически). Подойдёт любой образ, например `lscr.io/linuxserver/transmission`.
-- Корень библиотеки — папка, внутри которой лежат и загрузки Transmission, и папки библиотек (фильмы, сериалы, музыка и так далее), на одной файловой системе (раздел «Хардлинки»).
+It runs as one Docker container with a web UI. It is built for a home server or NAS such as OpenMediaVault.
 
-## Установка на OpenMediaVault (веб-интерфейс)
+## Why not Sonarr, Radarr or Lidarr
 
-Сервер ничего не собирает: плагин Compose скачивает готовый образ `ghcr.io/wooogoblin/stowage`.
+The *arr apps search indexers and manage what to download. Stowage does none of that: it only files what Transmission has already finished, whatever you downloaded and however you got it. Use it if you add torrents by hand, if you need categories the *arr apps don't cover (books, games, software), or if you want a small tool you can check before it touches anything.
 
-1. Установите плагин `openmediavault-compose` (System → Plugins), если его ещё нет.
-2. Узнайте PUID и PGID, с которыми работает Transmission: они указаны в его compose-файле (`PUID`, `PGID`). Stowage должен работать от тех же идентификаторов, иначе права на созданные файлы разойдутся.
-3. Services → Compose → Files → Add. Имя — `stowage`, в поле файла вставьте:
+## What it does
 
-   ```yaml
-   services:
-     stowage:
-       image: ghcr.io/wooogoblin/stowage:latest
-       container_name: stowage
-       restart: unless-stopped
-       environment:
-         PUID: ${{ uid:"media" }}
-         PGID: ${{ gid:"users" }}
-         TZ: ${{ tz }}
-         STOWAGE_ADMIN_PASSWORD: ${STOWAGE_ADMIN_PASSWORD}
-       ports:
-         - 8095:8080
-       volumes:
-         - ${{ sf:"Media" }}:/data
-         - CHANGE_TO_COMPOSE_DATA_PATH/stowage:/state
-   ```
+- **Rules → categories.** The first matching rule picks the category. Defaults cover TV shows, movies, music and books.
+- **Path templates.** A category can build folders from tokens such as `{title}`, `{season:00}` and `{year}`, or from named groups of your own regex.
+- **Hardlink, copy or move.** Hardlink is the default and needs the downloads and the library on one filesystem. Copy works across disks. Move hardlinks the files and then removes the torrent with its data.
+- **Safe by default.**
+  - The first run is a dry run: Stowage only shows plans.
+  - Each file is staged and verified, and existing files are never overwritten.
+  - Any placement can be rolled back.
+  - Torrents are removed from Transmission only when the category's cleanup rule allows it and every file is verified.
+- **Modes.** Dry run, approve each placement, or fully automatic.
+- **Journal.** Every step is recorded and can be filtered by torrent and level.
 
-   - `${{ uid:"media" }}` и `${{ gid:"users" }}` плагин заменяет на числовые uid и gid: подставьте пользователя и группу, от которых работает Transmission. Если в плагине заполнен общий env-файл (global.env) с `PUID`, `PGID` и `TZ`, можно написать `PUID: ${PUID}`, `PGID: ${PGID}`, `TZ: ${TZ}`. Вместо токенов можно указать числа: `PUID: 1000`, `PGID: 100`.
-   - `${{ sf:"Media" }}` — общая папка с корнем библиотеки (подставьте её имя), монтируется в `/data`. Можно указать и абсолютный путь, например `/srv/dev-disk-by-uuid-XXXX/Media`. Если ошибиться в пути, Docker создаст пустую папку от root, и Stowage не найдёт загрузки: «Диагностика» покажет, что папки нет.
-   - `CHANGE_TO_COMPOSE_DATA_PATH/stowage` — каталог состояния (база SQLite, ключи сессий, файл блокировки), монтируется в `/state`. Плагин подставляет путь общей папки данных (appdata) из своих настроек; если она не задана, укажите свой путь, например `/srv/dev-disk-by-uuid-XXXX/appdata/stowage`. Создавать каталог заранее не нужно: при старте Stowage создаст его и передаст пользователю PUID:PGID.
-   - Порт `8095` на сервере можно заменить любым свободным.
+## Requirements
 
-4. В поле env этого файла укажите пароль входа в интерфейс:
+- Linux with Docker and Docker Compose. Images are built for `amd64` and `arm64`.
+- Transmission 4.0 or 4.1, for example `lscr.io/linuxserver/transmission`.
+- One folder (the *library root*) that contains both the Transmission downloads and your library folders, on one filesystem. See [Hardlinks](#hardlinks).
 
-   ```
-   STOWAGE_ADMIN_PASSWORD=придумайте-пароль
-   ```
+## Install
 
-5. Save, затем Up. Откройте `http://<IP сервера>:8095` и войдите с этим паролем.
+1. Create a folder on the server and put [`compose.yaml`](compose.yaml) and [`.env.example`](.env.example) there.
+2. Copy `.env.example` to `.env` and fill it in:
 
-### Первый запуск
+   | Variable | Meaning | Default |
+   |---|---|---|
+   | `PUID`, `PGID` | uid and gid that own the created files. Use the same as Transmission. | required |
+   | `STOWAGE_ADMIN_PASSWORD` | Web UI password | required |
+   | `STOWAGE_LIBRARY_DIR` | Library root on the server, mounted as `/data`. Must exist. | required |
+   | `STOWAGE_STATE_DIR` | Database and keys, mounted as `/state`. Created on start. | required |
+   | `STOWAGE_TAG` | Image tag | `latest` |
+   | `STOWAGE_PORT` | Web UI port on the server | `8095` |
+   | `TZ` | Time zone | `Etc/UTC` |
+   | `STOWAGE_DIRECTORY_MODE`, `STOWAGE_FILE_MODE` | Permissions of created folders and copied files | `775`, `664` |
 
-Первый запуск проходит в пробном режиме: Stowage строит планы, но ничего не меняет на диске. Карточка «Начало работы» на вкладке «Раздачи» показывает, что осталось настроить.
-
-1. «Настройки → Transmission»: адрес — IP сервера и порт веб-интерфейса Transmission, например `http://192.168.1.10:9091` (путь `/transmission/rpc` можно не указывать). Если Transmission в той же сети Docker, укажите имя его контейнера: `http://transmission:9091`. Логин и пароль — если в Transmission включена авторизация RPC (`USER` и `PASS` у образа linuxserver). Нажмите «Проверить подключение». При ответе 403 проверьте `rpc-whitelist` и `rpc-host-whitelist` в Transmission (у linuxserver это переменные `WHITELIST` и `HOST_WHITELIST`), при 401 — логин и пароль.
-2. «Настройки → Папка загрузок»: «Как её видит Transmission» — путь загрузок внутри контейнера Transmission, «Где она в библиотеке» — та же папка относительно корня библиотеки. Пример: Transmission монтирует `.../Media/Downloads` как `/downloads`, а Stowage монтирует `.../Media` как `/data`; тогда `/downloads` ↔ `Downloads`.
-3. «Категории»: для каждой нужной категории укажите папку назначения от корня библиотеки, например `Movies` (папка должна существовать).
-4. «Настройки → Диагностика»: связь с Transmission, папка загрузок и для каждой категории с папкой назначения — запись и хардлинк.
-5. Проверьте планы на вкладке «Раздачи».
-6. Когда планы верны, переключите режим в «Настройки → Режим».
-
-## Установка на другом Linux-сервере
-
-1. Скопируйте на сервер `compose.yaml` и `.env.example` из репозитория в отдельный каталог.
-2. Скопируйте `.env.example` в `.env` и заполните значения (таблица ниже). Каталог библиотеки должен существовать: опечатка в `STOWAGE_LIBRARY_DIR` создаст пустой каталог от root. Каталог состояния Stowage создаст сам.
-3. Запустите и откройте `http://<IP сервера>:8095`:
+3. Start it and open `http://<server>:8095`:
 
    ```sh
    docker compose up -d
    ```
 
-4. Дальше — как в разделе «Первый запуск». Планы можно посмотреть и в консоли:
+The container starts as root only to create `/state` and hand it to `PUID:PGID`, then runs as that user. It never changes the ownership of the library.
 
-   ```sh
-   docker compose run --rm stowage plan
-   ```
+### OpenMediaVault
 
-   Команда печатает по каждой завершённой раздаче категорию, правило, пары «источник → назначение» и пропущенные файлы. Код выхода 2 означает, что Transmission недоступен или не настроен.
+With the Compose plugin: **Services → Compose → Files → Add**, paste the service from [`compose.yaml`](compose.yaml), and replace the variables with plugin tokens or plain values:
 
-### Переменные `.env`
+```yaml
+    environment:
+      PUID: ${{ uid:"media" }}
+      PGID: ${{ gid:"users" }}
+      TZ: ${{ tz }}
+      STOWAGE_ADMIN_PASSWORD: ${STOWAGE_ADMIN_PASSWORD}
+    volumes:
+      - ${{ sf:"Media" }}:/data
+      - CHANGE_TO_COMPOSE_DATA_PATH/stowage:/state
+```
 
-| Переменная | Назначение | По умолчанию |
-|---|---|---|
-| `STOWAGE_TAG` | Тег образа (раздел «Обновление») | `latest` |
-| `PUID`, `PGID` | Числовые uid и gid, от которых Stowage создаёт файлы, как у Transmission | обязательно |
-| `TZ` | Часовой пояс | `Etc/UTC` |
-| `STOWAGE_ADMIN_PASSWORD` | Пароль входа в интерфейс | обязательно |
-| `STOWAGE_LIBRARY_DIR` | Корень библиотеки на сервере: загрузки и папки библиотек, монтируется в `/data` | обязательно |
-| `STOWAGE_STATE_DIR` | Каталог состояния на сервере, монтируется в `/state` | обязательно |
-| `STOWAGE_PORT` | Порт интерфейса на сервере | `8095` |
-| `STOWAGE_DIRECTORY_MODE` | Права создаваемых каталогов, три восьмеричные цифры | `775` |
-| `STOWAGE_FILE_MODE` | Права файлов-копий | `664` |
+Put `STOWAGE_ADMIN_PASSWORD=…` into the file's env field, then **Save** and **Up**. Use the user and group that Transmission runs as, and the shared folder that holds both downloads and the library.
 
-Подключение к Transmission задаётся не здесь, а в «Настройки → Transmission».
+## First run
 
-Контейнер стартует от root, создаёт каталог состояния, передаёт его PUID:PGID и дальше работает от этого пользователя. Корень библиотеки он не меняет. Без `PUID` и `PGID` контейнер не запустится.
+Stowage starts in dry-run mode. The *Getting started* card on the main page lists what is left to set up:
 
-## Хардлинки
+1. **Transmission.** Enter the address of the Transmission web UI, for example `http://192.168.1.10:9091`, and the RPC login if one is set, then test the connection. If Transmission is in the same Docker network, use its container name: `http://transmission:9091`. A 401 means a wrong login. A 403 means the Transmission whitelist blocks Stowage: check `WHITELIST` and `HOST_WHITELIST` in the linuxserver image.
+2. **Downloads folder.** Enter the download path *as Transmission sees it* and the same folder *relative to the library root*. Example: Transmission mounts `…/Media/Downloads` as `/downloads`, and Stowage mounts `…/Media` as `/data`. Then `/downloads` maps to `Downloads`.
+3. **Categories.** Set a destination folder for each category you use, relative to the library root, for example `Movies`. The folder must exist.
+4. **Diagnostics.** This page checks the connection, the downloads folder and, for each category, write access and hardlinks.
+5. **Plans.** Review the plans on the main page. When they look right, switch the mode to *approval* or *automatic*.
 
-Хардлинки работают только внутри одной файловой системы, поэтому загрузки и библиотеки должны лежать на одном диске и подключаться в Stowage одним томом: два отдельных тома не дадут создать хардлинк даже на одном диске. Все папки в настройках Stowage указываются от корня библиотеки: папка загрузок (например, `Downloads`) и папки категорий (например, `Movies`). Если корень — пул mergerfs, политика создания (`category.create`) должна выбирать тот же диск, на котором лежит источник, например `epmfs`. Иначе выберите в категории действие «Копия».
+From a shell you can also print the plans: `docker compose run --rm stowage plan`.
 
-## Доступ
+## Hardlinks
 
-Интерфейс открывается на отдельном порту в локальной сети, как веб-интерфейс Transmission: `http://<IP сервера>:8095`. Внутри домашней сети это обычный HTTP: пароль и cookie идут открытым текстом, как у Transmission без прокси.
+A hardlink only works within one filesystem, and Docker treats two volumes as two filesystems even on the same disk. So mount the library root as a single `/data` volume, with the downloads inside it. With a mergerfs pool, use a create policy that keeps new files on the source disk, such as `epmfs`, or choose *Copy* for the category.
 
-Для доступа снаружи публикуйте Stowage только через обратный прокси с HTTPS (на роутере или Caddy/nginx на сервере), а не пробросом порта. Пример для Caddy:
+## Remote access
+
+Stowage serves plain HTTP for the local network. To reach it from outside, put it behind a reverse proxy with HTTPS, for example Caddy:
 
 ```
 stowage.example.com {
@@ -112,80 +99,33 @@ stowage.example.com {
 }
 ```
 
-Если Caddy работает в контейнере в одной сети Docker со Stowage, укажите `reverse_proxy stowage:8080`. Для nginx достаточно `location / { proxy_pass http://127.0.0.1:8095; proxy_set_header Host $host; }` в серверном блоке с сертификатом.
+Don't forward the port directly.
 
-Доступ только с самого сервера: опубликуйте порт на `127.0.0.1` (`ports: - "127.0.0.1:8095:8080"`) и подключайтесь через SSH-туннель:
-
-```sh
-ssh -L 8095:127.0.0.1:8095 <пользователь>@<сервер>
-```
-
-и откройте `http://localhost:8095`.
-
-## Обновление
-
-- OpenMediaVault: Services → Compose → Files → выберите `stowage` → Pull, затем Up. Можно настроить регулярное обновление образов заданием по расписанию в плагине.
-- По SSH: `docker compose pull && docker compose up -d` в каталоге с `compose.yaml`.
-
-Теги образа: `latest` — последний релиз, `1.2.3` — конкретная версия (для отката укажите её вместо `latest`), `edge` — сборка из ветки `main`. Миграции базы применяются при старте.
-
-## Резервная копия
-
-Остановите контейнер (в плагине Down или `docker compose stop`) и сохраните каталог состояния. Настройки отдельно выгружаются в интерфейсе: «Настройки → Резервная копия настроек → Скачать». Загрузка того же файла восстанавливает категории и правила. Пароль Transmission в выгрузку не попадает: после восстановления на новом сервере введите его заново в «Настройки → Transmission».
-
-## Разработка
-
-Структура решения:
-
-- `src/Stowage.Core` — домен, классификация, планирование, исполнение, фасады (без диска и сети);
-- `src/Stowage.Service` — хост ASP.NET Core: контроллеры, EF Core SQLite, клиент Transmission, файловая система, воркер, CLI;
-- `tests/Stowage.Core.Tests`, `tests/Stowage.Service.Tests` — NUnit;
-- `tests/smoke` — смоук-тест образа против настоящего Transmission;
-- `web` — Vue 3, TypeScript, Vite, Quasar, Pinia;
-- `docker/entrypoint.sh` — PUID/PGID и запуск в образе.
-
-Тесты и сборка:
+## Updating
 
 ```sh
-dotnet test Stowage.sln
-cd web && npm ci && npm run lint && npm run type-check && npm run test && npm run build
+docker compose pull && docker compose up -d
 ```
 
-Интерфейс без бэкенда на тестовых данных: `cd web && npm ci && npm run dev:mock`.
+On OpenMediaVault: **Pull**, then **Up**. Tags:
+- `latest` is the latest release;
+- `X.Y.Z` is an exact version;
+- `edge` is built from `main`.
 
-Сквозные тесты интерфейса (Playwright, установленный Google Chrome, мок-API на порту 5174):
+Database migrations run on start. **Downgrading after an upgrade is not supported:** back up the state folder first if you may want to go back.
 
-```sh
-cd web && npm run e2e
-```
+## Backup
 
-Тесты проходят все страницы и диалоги в трёх вариантах: десктоп 1280×800, телефон 390×844 и тёмная тема (только тесты с меткой `@visual`). Каждый тест начинается с чистого состояния мока и падает при ошибке в консоли, ответе 5xx или горизонтальной прокрутке; тесты `@visual` дополнительно проверяют контраст текста (не ниже 4,5:1). Отчёт с трассами упавших тестов — `npx playwright show-report`. Без Chrome можно поставить браузер Playwright (`npx playwright install chromium`) и убрать `channel: "chrome"` в `playwright.config.ts`.
+Stop the container and copy the state folder. Categories and rules can also be exported and imported as a JSON file in *Settings*. The export leaves out the Transmission password, so enter it again after you import on a new server.
 
-Бэкенд и интерфейс вместе: в одном терминале `dotnet run --project src/Stowage.Service` (профиль слушает `http://localhost:5080`, данные в `.dev/`, пароль `dev`; адрес Transmission указывается в «Настройки → Transmission»), в другом `cd web && npm run dev` (прокси `/api` на порт 5080, интерфейс на `http://127.0.0.1:5173`).
+## Health check
 
-Миграции базы: `dotnet tool restore`, затем `dotnet ef migrations add <Имя> --project src/Stowage.Service --output-dir Storage/Migrations`.
+`GET /api/health` answers `{"status":"healthy","version":"…"}` without a login. The image has a Docker `HEALTHCHECK` on this endpoint, so `docker ps` shows the container as `healthy`.
 
-Локальная сборка образа: `docker build -t stowage:dev .`.
+## Contributing
 
-### CI
+See [CONTRIBUTING.md](CONTRIBUTING.md) for building, testing and releasing, and [docs/architecture.md](docs/architecture.md) for how it works inside.
 
-GitHub Actions (`.github/workflows/ci.yml`) запускается на каждый пуш в `main`, на теги `v*` и на pull request:
+## License
 
-- `backend` — `dotnet test` на Linux;
-- `web` — lint, type-check, vitest, сборка и e2e в Chrome;
-- `image` — сборка образа `linux/amd64`;
-- `smoke` — `tests/smoke/run.sh` против `lscr.io/linuxserver/transmission` 4.0.6 и 4.1.4: раздача создаётся в Transmission, Stowage настраивается через API, раскладывает её хардлинком, проверяются владельцы файлов, `plan`, перезапуск и отказ запуска без PUID;
-- `publish` — только если всё зелёное и это не pull request: сборка `linux/amd64` и `linux/arm64` и публикация в `ghcr.io/wooogoblin/stowage` (пуш в `main` → `edge` и `sha-<коммит>`, тег `v1.2.3` → `1.2.3`, `1.2`, `1`, `latest`).
-
-Смоук-тест локально (нужны Docker, `jq` и `curl`), из корня репозитория:
-
-```sh
-docker build -t stowage:dev .
-TRANSMISSION_TAG=4.1.4 STOWAGE_IMAGE=stowage:dev bash tests/smoke/run.sh
-```
-
-Выпуск релиза: тег `vX.Y.Z` на коммите в `main` (`git tag v1.2.3 && git push origin v1.2.3`).
-
-## Публикация образа (для владельца репозитория)
-
-После первой публикации откройте GitHub → профиль → Packages → `stowage` → Package settings и проверьте, что видимость — Public. Иначе сервер не скачает образ без `docker login`.
+[MIT](LICENSE)

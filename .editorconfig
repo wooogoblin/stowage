@@ -7,8 +7,8 @@ indent_style = space
 indent_size = 4
 tab_width = 4
 charset = utf-8
-insert_final_newline = false
-end_of_line = crlf
+insert_final_newline = true
+end_of_line = lf
 trim_trailing_whitespace = true
 guidelines = 120
 
@@ -169,7 +169,7 @@ csharp_space_after_keywords_in_control_flow_statements = false
 csharp_space_after_semicolon_in_for_statement = true
 csharp_space_around_binary_operators = before_and_after
 csharp_space_around_declaration_statements = false
-csharp_space_before_colon_in_inheritance_clause = false
+csharp_space_before_colon_in_inheritance_clause = true
 csharp_space_before_comma = false
 csharp_space_before_dot = false
 csharp_space_before_open_square_brackets = false
@@ -223,3 +223,6 @@ dotnet_naming_style.begins_with_i.required_prefix = I
 dotnet_naming_style.begins_with_i.capitalization = pascal_case
 csharp_style_namespace_declarations = block_scoped:silent
 csharp_style_prefer_method_group_conversion = true:silent
+
+[src/Stowage.Service/Storage/Migrations/*.cs]
+generated_code = true

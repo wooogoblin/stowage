@@ -19,7 +19,7 @@ namespace Stowage.Core.Settings {
                 90,
                 [
                     SeriesPreset(BuildCategory(SeriesId, "Сериалы", CategoryLayout.Template, true)),
-                    BuildCategory(MoviesId, "Фильмы", CategoryLayout.PreserveStructure, true),
+                    MoviePreset(BuildCategory(MoviesId, "Фильмы", CategoryLayout.Template, true)),
                     MusicPreset(BuildCategory(MusicId, "Музыка", CategoryLayout.Template, false)),
                     BookPreset(BuildCategory(BooksId, "Книги", CategoryLayout.Template, false))
                 ],
@@ -49,6 +49,16 @@ namespace Stowage.Core.Settings {
                 MatchEachFile = false,
                 KeepSubfolders = false,
                 NameMismatchPolicy = NameMismatchPolicy.Skip
+            };
+        }
+
+        static Category MoviePreset(Category category) {
+            return category with {
+                Template = "{title} ({year})",
+                NamePattern = @"^(?<title>.+)[ ._(\[]+(?<year>(?:19|20)[0-9]{2})(?![0-9])",
+                MatchEachFile = false,
+                KeepSubfolders = true,
+                NameMismatchPolicy = NameMismatchPolicy.PreserveStructure
             };
         }
 

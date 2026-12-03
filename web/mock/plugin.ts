@@ -779,6 +779,10 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         send(res, 204);
         return;
     }
+    if (path === "/api/health" && method === "GET") {
+        send(res, 200, { status: "healthy", version: "0.1.0-mock" });
+        return;
+    }
     if (path === "/api/auth/login" && method === "POST") {
         const body = (await readBody(req)) as { password?: string } | undefined;
         if (body?.password === password) {
