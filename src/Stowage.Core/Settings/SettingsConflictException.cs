@@ -1,4 +1,7 @@
+using Stowage.Core.Texts;
+
 namespace Stowage.Core.Settings {
-    public class SettingsConflictException() : Exception("Настройки изменились в другой вкладке.") {
+    public class SettingsConflictException() : Exception(EnglishTexts.Format(ConflictText)) {
+        public static readonly LocalizedText ConflictText = new(TextCodes.SettingsConflict);
     }
 }

@@ -1,10 +1,8 @@
 <template>
     <q-card flat class="surface q-mb-md">
         <q-card-section>
-            <div class="text-h6">Начало работы</div>
-            <div class="text-caption">
-                Несколько шагов, чтобы Stowage начал раскладывать раздачи.
-            </div>
+            <div class="text-h6">{{ t("setup.title") }}</div>
+            <div class="text-caption">{{ t("setup.intro") }}</div>
         </q-card-section>
         <q-list>
             <q-item v-for="item in items" :key="item.key" clickable :to="item.to">
@@ -26,7 +24,9 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from "vue-i18n";
 import { useSetupChecklist } from "@/composables/useSetupChecklist";
 
+const { t } = useI18n();
 const { items } = useSetupChecklist();
 </script>

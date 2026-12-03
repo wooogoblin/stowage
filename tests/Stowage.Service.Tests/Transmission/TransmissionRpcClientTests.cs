@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 using Stowage.Service.Tests.Support;
 using Stowage.Service.Transmission;
@@ -119,7 +120,7 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetTorrentsAsync(connection, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Transmission не принял идентификатор сессии."));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionSessionRejected)));
             Assert.That(handler.Requests.Count, Is.EqualTo(4));
         }
 
@@ -149,7 +150,7 @@ namespace Stowage.Service.Tests.Transmission {
             }));
             Assert.That(logger.Entries.Count, Is.EqualTo(1));
             Assert.That(logger.Entries[0].Level, Is.EqualTo(LogLevel.Warning));
-            Assert.That(logger.Entries[0].Message, Does.StartWith("Запись раздачи 13 пропущена:"));
+            Assert.That(logger.Entries[0].Message, Does.StartWith("Torrent entry 13 skipped:"));
         }
 
         [Test]
@@ -160,7 +161,7 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetTorrentsAsync(connection, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Transmission вернул некорректный ответ."));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionInvalidResponse)));
         }
 
         [Test]
@@ -237,7 +238,7 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.RemoveWithDataAsync(connection, 12, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Transmission отклонил запрос: torrent not found"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionRejected, ("error", "torrent not found"))));
         }
 
         [Test]
@@ -248,20 +249,30 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetTorrentsAsync(connection, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Transmission отклонил запрос: method not found"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionRejected, ("error", "method not found"))));
         }
 
-        [TestCase(HttpStatusCode.Unauthorized, "Transmission вернул HTTP 401. Проверьте логин и пароль RPC.")]
-        [TestCase(HttpStatusCode.Forbidden, "Transmission вернул HTTP 403. Проверьте rpc-whitelist.")]
-        [TestCase(HttpStatusCode.InternalServerError, "Transmission вернул HTTP 500.")]
-        [TestCase(HttpStatusCode.MisdirectedRequest, "Transmission вернул HTTP 421.")]
-        public void GetVersionAsync_ErrorStatus_ThrowsUserMessage_Test(HttpStatusCode status, string expected) {
+        [TestCase(HttpStatusCode.Unauthorized, TextCodes.TransmissionUnauthorized)]
+        [TestCase(HttpStatusCode.Forbidden, TextCodes.TransmissionForbidden)]
+        public void GetVersionAsync_AuthErrorStatus_ThrowsHint_Test(HttpStatusCode status, string code) {
             handler.Enqueue(status, "");
 
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetVersionAsync(connection, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo(expected));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(code)));
+        }
+
+        [TestCase(HttpStatusCode.InternalServerError, "500")]
+        [TestCase(HttpStatusCode.MisdirectedRequest, "421")]
+        public void GetVersionAsync_OtherErrorStatus_ThrowsStatusCode_Test(HttpStatusCode status, string code) {
+            handler.Enqueue(status, "");
+
+            TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
+                () => client.GetVersionAsync(connection, CancellationToken.None));
+
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionHttpStatus, ("status", code))));
+            Assert.That(exception.Message, Is.EqualTo($"Transmission returned HTTP {code}."));
         }
 
         [Test]
@@ -271,7 +282,7 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetVersionAsync(connection, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Transmission недоступен: Connection refused"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionUnavailable, ("error", "Connection refused"))));
         }
 
         [Test]
@@ -282,8 +293,10 @@ namespace Stowage.Service.Tests.Transmission {
                 () => client.GetVersionAsync(connection, CancellationToken.None));
 
             Assert.That(
-                exception!.Message,
-                Is.EqualTo("Transmission недоступен: The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing."));
+                exception!.Text,
+                Is.EqualTo(new LocalizedText(
+                    TextCodes.TransmissionUnavailable,
+                    ("error", "The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing."))));
         }
 
         [Test]
@@ -301,7 +314,7 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetVersionAsync(connection, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Transmission вернул некорректный ответ."));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionInvalidResponse)));
         }
 
         [Test]
@@ -312,7 +325,7 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetTorrentsAsync(connection, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Transmission вернул некорректный ответ."));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionInvalidResponse)));
         }
 
         [Test]
@@ -346,9 +359,7 @@ namespace Stowage.Service.Tests.Transmission {
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
                 () => client.GetTorrentsAsync(new TransmissionConnection("", "", ""), CancellationToken.None));
 
-            Assert.That(
-                exception!.Message,
-                Is.EqualTo("Адрес Transmission не указан. Укажите его в «Настройки → Transmission»."));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionUrlNotSet)));
             Assert.That(handler.Requests, Is.Empty);
         }
 

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 using Stowage.Core.Journal;
 using Stowage.Core.Placements;
+using Stowage.Core.Texts;
 
 namespace Stowage.Service.Storage {
     public class StowageDbContext(DbContextOptions<StowageDbContext> options) : DbContext(options) {
@@ -14,6 +15,7 @@ namespace Stowage.Service.Storage {
             configurationBuilder.Properties<DateTimeOffset>().HaveConversion<DateTimeOffsetToBinaryConverter>();
             configurationBuilder.Properties<DateTime>().HaveConversion<DateTimeToBinaryConverter>();
             configurationBuilder.Properties<Enum>().HaveConversion<string>();
+            configurationBuilder.Properties<LocalizedText>().HaveConversion<LocalizedTextConverter>();
         }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder) {

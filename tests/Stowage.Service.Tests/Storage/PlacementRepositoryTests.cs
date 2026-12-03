@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Stowage.Core.Placements;
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Service.Storage;
 using Stowage.Service.Tests.Support;
 
@@ -32,7 +33,10 @@ namespace Stowage.Service.Tests.Storage {
             placement.Files[0].ResultFingerprint = new FileFingerprint(1_500_000_000, PlacementFactory.FileTime);
             placement.SkippedFiles = [
                 new SkippedFile("Severance.S02E03.1080p.WEB-DL/RARBG.txt", SkipReason.Extra, null),
-                new SkippedFile("Severance.S02E03.1080p.WEB-DL/Sample/sample.mkv", SkipReason.TooSmall, "12 МиБ")
+                new SkippedFile(
+                    "Severance.S02E03.1080p.WEB-DL/Extras/Making.of.mkv",
+                    SkipReason.TemplateFailed,
+                    new LocalizedText(TextCodes.TokenNoValue, ("token", "{season}"), ("name", "Extras/Making.of.mkv")))
             ];
             await using(StowageDbContext context = database.CreateContext()) {
                 await new PlacementRepository(context).AddAsync(placement, CancellationToken.None);
@@ -45,7 +49,7 @@ namespace Stowage.Service.Tests.Storage {
             Assert.That(loaded.TorrentAddedAt, Is.EqualTo(PlacementFactory.BaseTime));
             Assert.That(loaded.Status, Is.EqualTo(PlacementStatus.Planned));
             Assert.That(loaded.CategoryId, Is.EqualTo(placement.CategoryId));
-            Assert.That(loaded.Reason, Is.EqualTo("Правило «Сериал по номеру сезона»"));
+            Assert.That(loaded.Reason, Is.EqualTo(new LocalizedText(TextCodes.RuleMatched, ("rule", "TV episode by season number"))));
             Assert.That(loaded.Error, Is.Null);
             Assert.That(loaded.DestinationRoot, Is.EqualTo("VIDEO/Series"));
             Assert.That(loaded.CoversAllFiles, Is.True);
@@ -200,13 +204,45 @@ namespace Stowage.Service.Tests.Storage {
             Placement fresh = (await repository.FindAsync(second.Id, CancellationToken.None))!;
             Assert.That(fresh.TorrentHash, Is.EqualTo(HashTwo));
             fresh.Status = PlacementStatus.Failed;
-            fresh.Error = "Внутренняя ошибка: IOException: диск отвалился";
+            fresh.Error = new LocalizedText(TextCodes.InternalError, ("type", "IOException"), ("error", "Input/output error"));
             await repository.SaveAsync(fresh, CancellationToken.None);
 
             await using StowageDbContext reading = database.CreateContext();
             Placement stored = (await new PlacementRepository(reading).FindAsync(second.Id, CancellationToken.None))!;
             Assert.That(stored.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(stored.Error, Is.EqualTo("Внутренняя ошибка: IOException: диск отвалился"));
+            Assert.That(stored.Error, Is.EqualTo(new LocalizedText(TextCodes.InternalError, ("type", "IOException"), ("error", "Input/output error"))));
+        }
+
+        [Test]
+        public async Task FindAsync_TextsFromVersion010_ReadsThemAsPlainText_Test() {
+            Placement placement = PlacementFactory.Create("Severance.S02E03.1080p.WEB-DL", HashOne);
+            await using(StowageDbContext context = database.CreateContext()) {
+                await new PlacementRepository(context).AddAsync(placement, CancellationToken.None);
+                await context.Database.ExecuteSqlRawAsync(
+                    "UPDATE Placements SET Reason = {0}, Error = {1}, SkippedFiles = {2} WHERE Id = {3}",
+                    "Правило «Сериал по номеру сезона»",
+                    "Путь уже занят: VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv",
+                    "[{\"path\":\"Severance.S02E03.1080p.WEB-DL/Extras/Making.of.mkv\",\"reason\":\"TemplateFailed\",\"detail\":\"Для «Extras/Making.of.mkv» нет значения токена {season}\"}]",
+                    placement.Id);
+            }
+
+            await using StowageDbContext reading = database.CreateContext();
+            Placement loaded = (await new PlacementRepository(reading).FindAsync(placement.Id, CancellationToken.None))!;
+
+            Assert.That(loaded.Reason, Is.EqualTo(new LocalizedText(TextCodes.Text, ("text", "Правило «Сериал по номеру сезона»"))));
+            Assert.That(
+                loaded.Error,
+                Is.EqualTo(new LocalizedText(
+                    TextCodes.Text,
+                    ("text", "Путь уже занят: VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv"))));
+            Assert.That(
+                loaded.SkippedFiles,
+                Is.EqualTo(new[] {
+                    new SkippedFile(
+                        "Severance.S02E03.1080p.WEB-DL/Extras/Making.of.mkv",
+                        SkipReason.TemplateFailed,
+                        new LocalizedText(TextCodes.Text, ("text", "Для «Extras/Making.of.mkv» нет значения токена {season}")))
+                }));
         }
 
         [Test]

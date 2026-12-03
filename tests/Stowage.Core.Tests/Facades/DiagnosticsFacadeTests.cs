@@ -4,6 +4,7 @@ using Stowage.Core.Facades;
 using Stowage.Core.Facades.Models;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 using Stowage.Core.Validation;
 
@@ -18,7 +19,7 @@ namespace Stowage.Core.Tests.Facades {
         [SetUp]
         public void SetUp() {
             settings = TestSettings.Create(ProcessingMode.DryRun);
-            settings = TestSettings.WithCategory(settings, "Книги", c => c with { Destination = "" });
+            settings = TestSettings.WithCategory(settings, "Books", c => c with { Destination = "" });
             transmission = new Mock<ITransmissionClient>();
             fileSystem = new InMemoryLibraryFileSystem();
             facade = new DiagnosticsFacade(new InMemorySettingsRepository(settings), transmission.Object, fileSystem);
@@ -28,13 +29,13 @@ namespace Stowage.Core.Tests.Facades {
         public async Task GetAsync_TransmissionUnavailable_ReportsNotOkWithMessage_Test() {
             transmission
                 .Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Не удалось подключиться к Transmission", null));
+                .ThrowsAsync(new TransmissionException(new LocalizedText(TextCodes.TransmissionUnavailable, ("error", "Connection refused")), null));
 
             DiagnosticsDto diagnostics = await facade.GetAsync(CancellationToken.None);
 
             Assert.That(
                 diagnostics.Transmission,
-                Is.EqualTo(new TransmissionDiagnosticsDto(false, "Не удалось подключиться к Transmission")));
+                Is.EqualTo(new TransmissionDiagnosticsDto(false, new LocalizedText(TextCodes.TransmissionUnavailable, ("error", "Connection refused")))));
         }
 
         [Test]
@@ -45,14 +46,14 @@ namespace Stowage.Core.Tests.Facades {
 
             DiagnosticsDto diagnostics = await facade.GetAsync(CancellationToken.None);
 
-            Assert.That(diagnostics.Transmission, Is.EqualTo(new TransmissionDiagnosticsDto(true, "4.0.6")));
+            Assert.That(diagnostics.Transmission, Is.EqualTo(new TransmissionDiagnosticsDto(true, new LocalizedText(TextCodes.TransmissionVersion, ("version", "4.0.6")))));
         }
 
         [Test]
         public async Task GetAsync_Categories_ProbesEveryCategoryWithDestination_Test() {
             transmission.Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>())).ReturnsAsync("4.0.6");
             fileSystem.AddDirectory("VIDEO/Downloads");
-            fileSystem.ProbeResult = new LibraryProbeResult(true, true, true, false, "Источник и назначение на разных файловых системах.");
+            fileSystem.ProbeResult = new LibraryProbeResult(true, true, true, false, new LocalizedText(TextCodes.CrossDevice));
 
             DiagnosticsDto diagnostics = await facade.GetAsync(CancellationToken.None);
 
@@ -63,12 +64,12 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(
                 diagnostics.Categories[0],
                 Is.EqualTo(new CategoryDiagnosticsDto(
-                    TestSettings.Category(settings, "Сериалы").Id,
+                    TestSettings.Category(settings, "TV Shows").Id,
                     "VIDEO/Series",
                     true,
                     true,
                     false,
-                    "Источник и назначение на разных файловых системах.")));
+                    new LocalizedText(TextCodes.CrossDevice))));
             Assert.That(
                 fileSystem.Probes.Select(p => p.Destination),
                 Is.EqualTo(new[] { "VIDEO/Series", "VIDEO/Movies", "MUSIC" }));
@@ -78,7 +79,7 @@ namespace Stowage.Core.Tests.Facades {
         [Test]
         public async Task GetAsync_SourceMissing_ReportsItAndCategoryProblems_Test() {
             transmission.Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>())).ReturnsAsync("4.0.6");
-            fileSystem.ProbeResult = new LibraryProbeResult(false, false, false, false, "Каталог не существует");
+            fileSystem.ProbeResult = new LibraryProbeResult(false, false, false, false, new LocalizedText(TextCodes.DownloadDirNotFound, ("path", "VIDEO/Downloads")));
 
             DiagnosticsDto diagnostics = await facade.GetAsync(CancellationToken.None);
 
@@ -86,12 +87,12 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(
                 diagnostics.Categories[1],
                 Is.EqualTo(new CategoryDiagnosticsDto(
-                    TestSettings.Category(settings, "Фильмы").Id,
+                    TestSettings.Category(settings, "Movies").Id,
                     "VIDEO/Movies",
                     false,
                     false,
                     false,
-                    "Каталог не существует")));
+                    new LocalizedText(TextCodes.DownloadDirNotFound, ("path", "VIDEO/Downloads")))));
         }
 
         [Test]
@@ -105,14 +106,14 @@ namespace Stowage.Core.Tests.Facades {
                 new TransmissionConnection(" 192.168.1.50:9091 ", "media", "n3w-secret"),
                 CancellationToken.None);
 
-            Assert.That(result, Is.EqualTo(new TransmissionDiagnosticsDto(true, "4.1.4")));
+            Assert.That(result, Is.EqualTo(new TransmissionDiagnosticsDto(true, new LocalizedText(TextCodes.TransmissionVersion, ("version", "4.1.4")))));
         }
 
         [Test]
         public async Task TestTransmissionAsync_TransmissionFails_ReportsNotOkWithMessage_Test() {
             transmission
                 .Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission вернул HTTP 401. Проверьте логин и пароль RPC.", null));
+                .ThrowsAsync(new TransmissionException(new LocalizedText(TextCodes.TransmissionUnauthorized), null));
 
             TransmissionDiagnosticsDto result = await facade.TestTransmissionAsync(
                 new TransmissionConnection("http://192.168.1.47:9091/transmission/rpc", "media", "wrong"),
@@ -120,7 +121,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(
                 result,
-                Is.EqualTo(new TransmissionDiagnosticsDto(false, "Transmission вернул HTTP 401. Проверьте логин и пароль RPC.")));
+                Is.EqualTo(new TransmissionDiagnosticsDto(false, new LocalizedText(TextCodes.TransmissionUnauthorized))));
         }
 
         [Test]
@@ -152,7 +153,7 @@ namespace Stowage.Core.Tests.Facades {
                 Is.EqualTo(new[] {
                     new ValidationError(
                         "transmission.url",
-                        "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #.")
+                        new LocalizedText(TextCodes.TransmissionUrlInvalid))
                 }));
             transmission.Verify(
                 t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()),

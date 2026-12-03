@@ -5,7 +5,7 @@
             :options="options"
             type="radio"
             :disable="disabled"
-            aria-label="Очистка"
+            :aria-label="t('cleanup.label')"
         />
         <div v-if="model && model.kind === 'AfterThreshold'" class="row q-col-gutter-md q-mt-xs">
             <div class="col-12 col-sm-6">
@@ -15,8 +15,8 @@
                     outlined
                     type="number"
                     min="0"
-                    label="Дней раздачи"
-                    hint="Пусто — не учитывать"
+                    :label="t('cleanup.seedDays')"
+                    :hint="t('cleanup.notUsed')"
                     :disable="disabled"
                     @update:model-value="setThreshold('seedDays', $event)"
                 />
@@ -29,8 +29,8 @@
                     type="number"
                     min="0"
                     step="0.1"
-                    label="Ратио"
-                    hint="Пусто — не учитывать"
+                    :label="t('cleanup.ratio')"
+                    :hint="t('cleanup.notUsed')"
                     :disable="disabled"
                     @update:model-value="setThreshold('ratio', $event)"
                 />
@@ -42,19 +42,22 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
-import type { CleanupKind, CleanupPolicy } from "@/api/types";
-import { cleanupTexts } from "@/texts/cleanupTexts";
+import { useI18n } from "vue-i18n";
+import { cleanupKinds, type CleanupKind, type CleanupPolicy } from "@/api/types";
 
 const props = defineProps<{ inheritable?: boolean; disabled?: boolean; error?: string }>();
 
 const model = defineModel<CleanupPolicy | null>({ required: true });
 
+const { t } = useI18n();
+
 const options = computed(() => {
-    const list: { label: string; value: CleanupKind | "Inherit" }[] = (
-        Object.keys(cleanupTexts) as CleanupKind[]
-    ).map(key => ({ label: cleanupTexts[key], value: key }));
+    const list: { label: string; value: CleanupKind | "Inherit" }[] = cleanupKinds.map(key => ({
+        label: t(`cleanup.${key}`),
+        value: key,
+    }));
     if (props.inheritable) {
-        list.unshift({ label: "Как в общих настройках", value: "Inherit" });
+        list.unshift({ label: t("cleanup.inherit"), value: "Inherit" });
     }
     return list;
 });

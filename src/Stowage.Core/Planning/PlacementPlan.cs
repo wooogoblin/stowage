@@ -1,3 +1,5 @@
+using Stowage.Core.Texts;
+
 namespace Stowage.Core.Planning {
     public record PlacementPlan(
         Guid CategoryId,
@@ -5,6 +7,6 @@ namespace Stowage.Core.Planning {
         IReadOnlyList<PlannedFile> Files,
         IReadOnlyList<SkippedFile> SkippedFiles,
         bool CoversAllFiles,
-        string? Error,
-        string? Warning);
+        LocalizedText? Error,
+        LocalizedText? Warning);
 }

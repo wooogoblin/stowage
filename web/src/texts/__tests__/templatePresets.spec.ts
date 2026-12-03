@@ -3,11 +3,11 @@ import { templatePresets } from "../templatePresets";
 
 describe("templatePresets", () => {
     it("lists the four presets in the documented order", () => {
-        expect(templatePresets.map(preset => preset.name)).toEqual([
-            "Сериал",
-            "Фильм",
-            "Музыка",
-            "Книга",
+        expect(templatePresets.map(preset => preset.key)).toEqual([
+            "series",
+            "movie",
+            "music",
+            "book",
         ]);
     });
 

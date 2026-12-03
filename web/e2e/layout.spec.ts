@@ -159,7 +159,7 @@ test.describe("внешний вид @visual", () => {
         await expect(page.getByRole("textbox", { name: "Название категории" })).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await page.goto("/journal");
-        await expect(page.getByText("Проверка завершена: новых раздач нет")).toBeVisible();
+        await expect(page.getByText("Запрошено удаление раздачи из Transmission")).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectBadgesReadable(page);
         await page.goto("/settings");
@@ -168,7 +168,7 @@ test.describe("внешний вид @visual", () => {
         await expectReadable(
             page
                 .getByText(
-                    "Хардлинк не работает: папка категории и папка загрузок на разных дисках. Выберите действие «Копия»."
+                    "Источник и назначение на разных файловых системах. Выберите в категории «Копия» или смонтируйте их в одну ФС."
                 )
                 .first()
         );

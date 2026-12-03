@@ -10,18 +10,18 @@ namespace Stowage.Service.Controllers {
         public void OnException(ExceptionContext context) {
             switch(context.Exception) {
                 case StowageValidationException validation:
-                    context.Result = new ObjectResult(new ErrorResponse(validation.Errors)) {
+                    context.Result = new ObjectResult(new ErrorResponse(validation.Errors.Select(ValidationErrorResponse.From).ToList())) {
                         StatusCode = StatusCodes.Status400BadRequest
                     };
                     break;
-                case SettingsConflictException conflict:
-                    context.Result = new ObjectResult(new ConflictResponse(conflict.Message)) {
+                case SettingsConflictException:
+                    context.Result = new ObjectResult(SettingsConflictException.ConflictText) {
                         StatusCode = StatusCodes.Status409Conflict
                     };
                     break;
                 case TransmissionException transmission:
                     context.Result = new ObjectResult(
-                        new ErrorResponse([new ValidationError("", transmission.Message)])) {
+                        new ErrorResponse([ValidationErrorResponse.From(new ValidationError("", transmission.Text))])) {
                         StatusCode = StatusCodes.Status502BadGateway
                     };
                     break;

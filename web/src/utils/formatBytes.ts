@@ -1,6 +1,7 @@
+import { currentLocale, i18n } from "@/i18n";
+
 const nbsp = String.fromCharCode(160);
-const units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
-const numberFormat = new Intl.NumberFormat("ru-RU", { maximumFractionDigits: 1 });
+const units = ["b", "kb", "mb", "gb", "tb"] as const;
 
 export function formatBytes(bytes: number): string {
     let value = bytes;
@@ -9,5 +10,8 @@ export function formatBytes(bytes: number): string {
         value /= 1024;
         index++;
     }
-    return `${numberFormat.format(value)}${nbsp}${units[index]}`;
+    const number = new Intl.NumberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(
+        value
+    );
+    return `${number}${nbsp}${i18n.global.t(`units.${units[index]}`)}`;
 }

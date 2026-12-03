@@ -27,6 +27,14 @@ test.describe("журнал", () => {
         await expect(entries(page).first()).toContainText("Iron Maiden - Powerslave (1984) [FLAC]");
     });
 
+    test("поиск находит запись по словам вложенного текста на русском", async ({ page }) => {
+        await page.getByLabel("Поиск по тексту и раздаче").fill("уже занят");
+        await expect(entries(page)).toHaveCount(1);
+        await expect(entries(page).first()).toContainText(
+            "Раскладка остановлена: Путь уже занят: VIDEO/Movies/Dune Part Two"
+        );
+    });
+
     test("ссылка на раздачу открывает её детали", async ({ page }) => {
         await page.getByLabel("Поиск по тексту и раздаче").fill("Dune.Part.Two");
         await page

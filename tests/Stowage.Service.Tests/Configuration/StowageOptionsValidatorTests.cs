@@ -14,7 +14,7 @@ namespace Stowage.Service.Tests.Configuration {
         public void Validate_EmptyAdminPassword_Fails_Test() {
             Assert.That(
                 validator.Validate(null, new StowageOptions()).Failures,
-                Is.EqualTo(new[] { "Не задан STOWAGE_ADMIN_PASSWORD." }));
+                Is.EqualTo(new[] { "STOWAGE_ADMIN_PASSWORD is not set." }));
         }
 
         [TestCase("775", true)]
@@ -34,7 +34,7 @@ namespace Stowage.Service.Tests.Configuration {
 
             Assert.That(
                 validator.Validate(null, options).Failures,
-                Is.EqualTo(new[] { "STOWAGE_FILE_MODE должен состоять из трёх восьмеричных цифр, например 664." }));
+                Is.EqualTo(new[] { "STOWAGE_FILE_MODE must be three octal digits, such as 664." }));
         }
     }
 }

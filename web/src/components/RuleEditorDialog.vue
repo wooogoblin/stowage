@@ -2,18 +2,15 @@
     <q-dialog v-model="visible" :maximized="$q.screen.lt.sm">
         <q-card class="rule-dialog column no-wrap">
             <q-card-section class="text-h6">{{
-                isNew ? "Новое правило" : "Изменить правило"
+                isNew ? t("ruleEditor.newTitle") : t("ruleEditor.editTitle")
             }}</q-card-section>
             <q-card-section class="column no-wrap q-gutter-y-md scroll rule-dialog-body">
-                <div class="text-caption">
-                    Пустые условия не участвуют в проверке. Правило сработает, когда выполнены все
-                    заполненные условия.
-                </div>
+                <div class="text-caption">{{ t("ruleEditor.intro") }}</div>
                 <q-input
                     v-model="form.name"
                     dense
                     outlined
-                    label="Название"
+                    :label="t('ruleEditor.name')"
                     hide-bottom-space
                     :error="!!errorFor(errors, 'name')"
                     :error-message="errorFor(errors, 'name')"
@@ -24,7 +21,7 @@
                     outlined
                     emit-value
                     map-options
-                    label="Категория"
+                    :label="t('ruleEditor.category')"
                     hide-bottom-space
                     :options="categoryOptions"
                     :error="!!errorFor(errors, 'categoryId')"
@@ -32,29 +29,29 @@
                 />
                 <ChipsInput
                     v-model="form.labels"
-                    label="Метки Transmission"
-                    hint="Ярлык на раздаче в Transmission, например series: его ставят при добавлении, через transmission-remote -L или Sonarr/Radarr. Сработает любая из меток"
+                    :label="t('ruleEditor.labels')"
+                    :hint="t('ruleEditor.labelsHint')"
                 />
                 <q-input
                     v-model="form.trackerDomain"
                     dense
                     outlined
-                    label="Домен трекера"
-                    hint="example.org подойдёт и для tracker.example.org"
+                    :label="t('ruleEditor.tracker')"
+                    :hint="t('ruleEditor.trackerHint')"
                 />
                 <q-input
                     v-model="form.namePattern"
                     dense
                     outlined
-                    label="Шаблон имени (регулярное выражение)"
-                    hint="Проверяется по имени раздачи и по путям файлов"
+                    :label="t('ruleEditor.pattern')"
+                    :hint="t('ruleEditor.patternHint')"
                     :error="!!errorFor(errors, 'namePattern')"
                     :error-message="errorFor(errors, 'namePattern')"
                 />
                 <ChipsInput
                     v-model="form.extensions"
-                    label="Расширения файлов"
-                    hint="Например, flac, mp3"
+                    :label="t('ruleEditor.extensions')"
+                    :hint="t('ruleEditor.extensionsHint')"
                     :error="errorFor(errors, 'extensions')"
                 />
                 <div class="limits-grid">
@@ -66,8 +63,8 @@
                             type="number"
                             min="1"
                             max="100"
-                            label="Доля размера, %"
-                            hint="Сколько данных должны занимать эти расширения"
+                            :label="t('ruleEditor.share')"
+                            :hint="t('ruleEditor.shareHint')"
                             :error="!!errorFor(errors, 'minExtensionSharePercent')"
                             :error-message="errorFor(errors, 'minExtensionSharePercent')"
                         />
@@ -79,19 +76,25 @@
                             outlined
                             type="number"
                             min="1"
-                            label="Не больше файлов"
-                            hint="Только вместе с расширениями; пусто — без ограничения"
+                            :label="t('ruleEditor.maxFiles')"
+                            :hint="t('ruleEditor.maxFilesHint')"
                             :error="!!errorFor(errors, 'maxMatchingFiles')"
                             :error-message="errorFor(errors, 'maxMatchingFiles')"
                             @update:model-value="setMaxFiles"
                         />
                     </div>
                 </div>
-                <div v-if="localError" class="text-negative">{{ localError }}</div>
+                <div v-if="localError" class="text-negative">{{ t(localError) }}</div>
             </q-card-section>
             <q-card-actions align="right">
-                <q-btn flat no-caps label="Отмена" @click="visible = false" />
-                <q-btn unelevated no-caps color="primary" label="Применить" @click="apply" />
+                <q-btn flat no-caps :label="t('common.cancel')" @click="visible = false" />
+                <q-btn
+                    unelevated
+                    no-caps
+                    color="primary"
+                    :label="t('common.apply')"
+                    @click="apply"
+                />
             </q-card-actions>
         </q-card>
     </q-dialog>
@@ -99,6 +102,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import type { Category, ClassificationRule, ValidationError } from "@/api/types";
 import { errorFor } from "@/utils/fieldErrors";
 import ChipsInput from "./ChipsInput.vue";
@@ -114,12 +118,14 @@ const emit = defineEmits<{ apply: [rule: ClassificationRule] }>();
 
 const visible = defineModel<boolean>({ required: true });
 
+const { t } = useI18n();
+
 const form = ref<ClassificationRule>(JSON.parse(JSON.stringify(props.rule)) as ClassificationRule);
-const localError = ref<string | null>(null);
+const localError = ref<"ruleEditor.nameRequired" | "ruleEditor.categoryRequired" | null>(null);
 
 const categoryOptions = computed(() =>
     props.categories.map(category => ({
-        label: category.name || "Без названия",
+        label: category.name || t("common.untitled"),
         value: category.id,
     }))
 );
@@ -140,11 +146,11 @@ function setMaxFiles(value: string | number | null): void {
 
 function apply(): void {
     if (!form.value.name.trim()) {
-        localError.value = "Укажите название правила";
+        localError.value = "ruleEditor.nameRequired";
         return;
     }
     if (!form.value.categoryId) {
-        localError.value = "Выберите категорию, в которую правило будет раскладывать раздачи";
+        localError.value = "ruleEditor.categoryRequired";
         return;
     }
     emit("apply", JSON.parse(JSON.stringify(form.value)) as ClassificationRule);

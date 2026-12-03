@@ -1,6 +1,7 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { ApiError } from "@/api/client";
+import { errorList } from "@/utils/describeError";
 import { settingsApi } from "@/api/settings";
 import type { StowageSettings, ValidationError } from "@/api/types";
 
@@ -14,7 +15,7 @@ export const useSettingsStore = defineStore("settings", () => {
     const errors = ref<ValidationError[]>([]);
     const conflict = ref(false);
     const saving = ref(false);
-    const loadError = ref<string | null>(null);
+    const loadError = ref<unknown>(null);
 
     const isDirty = computed<boolean>(
         () => !!saved.value && JSON.stringify(saved.value) !== JSON.stringify(draft.value)
@@ -32,7 +33,7 @@ export const useSettingsStore = defineStore("settings", () => {
             apply(await settingsApi.get());
             loadError.value = null;
         } catch (e) {
-            loadError.value = e instanceof Error ? e.message : "Не удалось загрузить настройки";
+            loadError.value = e;
         }
     }
 
@@ -55,7 +56,7 @@ export const useSettingsStore = defineStore("settings", () => {
             if (e instanceof ApiError && e.conflict) {
                 conflict.value = true;
             } else if (e instanceof ApiError && e.status === 400) {
-                errors.value = e.errors.length > 0 ? e.errors : [{ field: "", message: e.message }];
+                errors.value = errorList(e);
             } else {
                 throw e;
             }

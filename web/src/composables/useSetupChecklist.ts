@@ -1,4 +1,5 @@
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import type { RouteLocationRaw } from "vue-router";
 import { useDiagnosticsStore } from "@/stores/diagnostics";
 import { usePlacementsStore } from "@/stores/placements";
@@ -13,6 +14,7 @@ export interface ChecklistItem {
 }
 
 export function useSetupChecklist() {
+    const { t } = useI18n();
     const status = useStatusStore();
     const diagnostics = useDiagnosticsStore();
     const settings = useSettingsStore();
@@ -38,32 +40,32 @@ export function useSetupChecklist() {
             {
                 key: "transmission",
                 label: settings.saved?.transmission.url
-                    ? "Связь с Transmission работает"
-                    : "Укажите адрес Transmission",
+                    ? t("setup.transmissionWorks")
+                    : t("setup.transmissionUrl"),
                 done: status.status?.transmission.connected ?? false,
                 to: { name: "settings", hash: "#transmission" },
             },
             {
                 key: "source",
-                label: "Папка загрузок найдена",
+                label: t("setup.source"),
                 done: diagnostics.diagnostics?.source.exists ?? false,
                 to: { name: "settings" },
             },
             {
                 key: "categories",
-                label: "У категорий указаны папки, хардлинк работает",
+                label: t("setup.categories"),
                 done: categoriesReady,
                 to: { name: "categories" },
             },
             {
                 key: "plans",
-                label: "Посмотрите планы в пробном режиме",
+                label: t("setup.plans"),
                 done: counts.Planned + counts.Done + counts.Applying > 0,
                 to: { name: "placements" },
             },
             {
                 key: "mode",
-                label: "Включите раскладку",
+                label: t("setup.mode"),
                 done: status.status ? status.status.mode !== "DryRun" : false,
                 to: { name: "settings" },
             },

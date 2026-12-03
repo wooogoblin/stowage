@@ -8,7 +8,7 @@
                     outlined
                     emit-value
                     map-options
-                    label="Уровень"
+                    :label="t('journal.level')"
                     :options="levelOptions"
                 />
             </div>
@@ -19,7 +19,7 @@
                     outlined
                     clearable
                     debounce="300"
-                    label="Поиск по тексту и раздаче"
+                    :label="t('journal.search')"
                 >
                     <template #prepend>
                         <q-icon name="sym_o_search" />
@@ -37,7 +37,7 @@
             :pagination="{ rowsPerPage: 50 }"
             :rows-per-page-options="[50]"
             :grid="$q.screen.lt.sm"
-            no-data-label="Записей нет"
+            :no-data-label="t('journal.noData')"
         >
             <template #item="cell">
                 <div class="col-12 q-pa-xs">
@@ -45,9 +45,9 @@
                         <q-card-section class="q-py-sm">
                             <div class="row items-center q-gutter-x-sm">
                                 <q-badge
-                                    :color="journalLevelTexts[cell.row.level as JournalLevel].color"
+                                    :color="journalLevelColors[cell.row.level as JournalLevel]"
                                     :text-color="cell.row.level === 'Error' ? 'white' : 'black'"
-                                    :label="journalLevelTexts[cell.row.level as JournalLevel].label"
+                                    :label="t(`journalLevel.${cell.row.level}`)"
                                 />
                                 <span class="text-caption tabular">
                                     {{ formatDateTime(cell.row.time) }}
@@ -60,7 +60,7 @@
                             >
                                 {{ cell.row.torrentName }}
                             </router-link>
-                            <div class="q-mt-xs wrap-path">{{ cell.row.message }}</div>
+                            <div class="q-mt-xs wrap-path">{{ localize(cell.row.message) }}</div>
                         </q-card-section>
                     </q-card>
                 </div>
@@ -71,11 +71,14 @@
             <template #body-cell-level="cell">
                 <q-td :props="cell">
                     <q-badge
-                        :color="journalLevelTexts[cell.row.level as JournalLevel].color"
+                        :color="journalLevelColors[cell.row.level as JournalLevel]"
                         :text-color="cell.row.level === 'Error' ? 'white' : 'black'"
-                        :label="journalLevelTexts[cell.row.level as JournalLevel].label"
+                        :label="t(`journalLevel.${cell.row.level}`)"
                     />
                 </q-td>
+            </template>
+            <template #body-cell-message="cell">
+                <q-td :props="cell" class="wrap-path">{{ localize(cell.row.message) }}</q-td>
             </template>
             <template #body-cell-torrent="cell">
                 <q-td :props="cell" class="wrap-path">
@@ -93,35 +96,44 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import type { QTableColumn } from "quasar";
+import { useI18n } from "vue-i18n";
 import { journalApi } from "@/api/journal";
 import type { JournalEntry, JournalLevel } from "@/api/types";
 import { journalLevels } from "@/api/types";
-import { journalLevelTexts } from "@/texts/journalLevelTexts";
+import { localize, searchCodes } from "@/i18n";
+import { journalLevelColors } from "@/texts/colors";
 import { formatDateTime } from "@/utils/formatDateTime";
 import { notifyError } from "@/utils/notify";
 
 const refreshIntervalMs = 10000;
 const limit = 500;
 
+const { t, locale } = useI18n();
 const entries = ref<JournalEntry[]>([]);
 const loading = ref(false);
 const level = ref<JournalLevel | null>(null);
 const search = ref("");
 let timer: ReturnType<typeof setInterval> | null = null;
 
-const levelOptions = [
-    { label: "Все уровни", value: null },
-    ...journalLevels.map(value => ({ label: journalLevelTexts[value].label, value })),
-];
+const levelOptions = computed(() => [
+    { label: t("journal.allLevels"), value: null },
+    ...journalLevels.map(value => ({ label: t(`journalLevel.${value}`), value })),
+]);
 
-const columns: QTableColumn[] = [
-    { name: "time", label: "Время", field: "time", align: "left" },
-    { name: "level", label: "Уровень", field: "level", align: "left" },
-    { name: "torrent", label: "Раздача", field: "torrentName", align: "left" },
-    { name: "message", label: "Сообщение", field: "message", align: "left", classes: "wrap-path" },
-];
+const columns = computed<QTableColumn[]>(() => [
+    { name: "time", label: t("journal.columnTime"), field: "time", align: "left" },
+    { name: "level", label: t("journal.columnLevel"), field: "level", align: "left" },
+    { name: "torrent", label: t("journal.columnTorrent"), field: "torrentName", align: "left" },
+    {
+        name: "message",
+        label: t("journal.columnMessage"),
+        field: "message",
+        align: "left",
+        classes: "wrap-path",
+    },
+]);
 
 async function load(): Promise<void> {
     loading.value = true;
@@ -129,6 +141,7 @@ async function load(): Promise<void> {
         entries.value = await journalApi.get({
             minLevel: level.value ?? undefined,
             search: search.value?.trim() || undefined,
+            codes: searchCodes(search.value ?? ""),
             limit,
         });
     } catch (e) {
@@ -138,7 +151,7 @@ async function load(): Promise<void> {
     }
 }
 
-watch([level, search], () => void load());
+watch([level, search, locale], () => void load());
 
 onMounted(() => {
     void load();

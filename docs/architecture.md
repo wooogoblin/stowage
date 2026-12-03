@@ -1,6 +1,6 @@
 # Architecture
 
-Stowage is one process: an ASP.NET Core host that serves the API and the built UI, and runs a background worker. State lives in SQLite under `/state`. The library is the `/data` volume.
+Stowage is one process: an ASP.NET Core host that serves the API and the built UI, and runs a background worker. State lives in SQLite under `/state`. The library is the `/data` volume. Terms are listed in the [glossary](glossary.md).
 
 ```
 Transmission RPC ──► ScanProcessor ──► PlacementProcessor ──► PlacementExecutor ──► /data

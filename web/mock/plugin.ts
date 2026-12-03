@@ -3,6 +3,7 @@ import type { Plugin } from "vite";
 import { journalLevels, placementStatuses } from "../src/api/types";
 import type {
     Category,
+    LocalizedTextDto,
     ClassificationRule,
     DiagnosticsDto,
     JournalEntry,
@@ -24,7 +25,6 @@ import type {
     ValidationError,
 } from "../src/api/types";
 import { extractGroupNames } from "../src/utils/namePatternGroups";
-import { fileForms, plural } from "../src/utils/plural";
 import {
     createJournal,
     createPlacements,
@@ -32,24 +32,17 @@ import {
     type MockFile,
     type MockPlacement,
 } from "./data";
+import { matchesSearch, text, validation } from "./texts";
 
 const password = "stowage";
 const transmissionVersion = "4.1.4";
-const transmissionUrlInvalidMessage =
-    "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #.";
-const transmissionUrlCredentialsMessage =
-    "Логин и пароль укажите в отдельных полях, а не в адресе.";
-const transmissionUrlNotSetMessage =
-    "Адрес Transmission не указан. Укажите его в «Настройки → Transmission».";
-const transmissionUnauthorizedMessage =
-    "Transmission вернул HTTP 401. Проверьте логин и пароль RPC.";
 const cookieName = "stowage_mock";
 const executionDelayMs = 1000;
 
 interface Classified {
     categoryId: string | null;
     ruleName: string | null;
-    reason: string;
+    reason: LocalizedTextDto;
 }
 
 interface Subject {
@@ -149,13 +142,13 @@ function classify(subject: Subject, rules: ClassificationRule[]): Classified {
         return {
             categoryId: null,
             ruleName: null,
-            reason: "Ни одно правило не подошло",
+            reason: text("noRuleMatched"),
         };
     }
     return {
         categoryId: found.categoryId,
         ruleName: found.name,
-        reason: `Правило «${found.name}»`,
+        reason: text("ruleMatched", { rule: found.name }),
     };
 }
 
@@ -177,7 +170,7 @@ const tokenPattern = /\{([A-Za-z][A-Za-z0-9]*)(:00)?\}/g;
 
 interface Rendered {
     path?: string;
-    error?: string;
+    error?: LocalizedTextDto;
 }
 
 function normalizeValue(value: string): string {
@@ -192,7 +185,7 @@ function renderTemplate(category: Category, torrentName: string, filePath: strin
         const match = new RegExp(category.namePattern.replace(/^\(\?i\)/, ""), "i").exec(subject);
         if (!match) {
             return {
-                error: `Имя «${subject}» не подошло под разбор имени категории «${category.name}»`,
+                error: text("namePatternMismatch", { name: subject, category: category.name }),
             };
         }
         for (const [name, raw] of Object.entries(match.groups ?? {})) {
@@ -212,19 +205,19 @@ function renderTemplate(category: Category, torrentName: string, filePath: strin
     if (season && !values.has("season")) {
         values.set("season", String(Number(season[1])));
     }
-    let failure: string | undefined;
+    let failure: LocalizedTextDto | undefined;
     const path = category.template.replace(tokenPattern, (_all, name: string, padded?: string) => {
         const value = values.get(name);
         if (failure) {
             return "";
         }
         if (value === undefined) {
-            failure = `Для «${subject}» нет значения токена {${name}}`;
+            failure = text("tokenNoValue", { token: `{${name}}`, name: subject });
             return "";
         }
         if (padded) {
             if (!/^\d+$/.test(value)) {
-                failure = `Значение токена {${name}} не число: «${value}»`;
+                failure = text("tokenNotNumber", { token: `{${name}}`, value });
                 return "";
             }
             return String(Number(value)).padStart(2, "0");
@@ -242,7 +235,7 @@ function buildPlan(subject: Subject, category: Category): PlacementPlan {
             files: [],
             skippedFiles: [],
             coversAllFiles: false,
-            error: "У категории не указана папка. Укажите, куда складывать файлы.",
+            error: text("categoryDestinationMissing", { category: category.name }),
             warning: null,
         };
     }
@@ -307,11 +300,11 @@ function buildPlan(subject: Subject, category: Category): PlacementPlan {
         error:
             files.length === 0
                 ? (skipped.find(item => item.reason === "TemplateFailed")?.detail ??
-                  "После фильтров не осталось файлов для раскладки.")
+                  text("allFilesFiltered"))
                 : null,
         warning:
             preserved > 0
-                ? `Имя не подошло под разбор категории «${category.name}»: ${plural(preserved, fileForms)} разложено как в раздаче.`
+                ? text("nameMismatch", { category: category.name, count: String(preserved) })
                 : null,
     };
 }
@@ -405,7 +398,11 @@ function toDetail(p: MockPlacement): PlacementDetailDto {
     };
 }
 
-function addJournal(level: JournalEntry["level"], message: string, p: MockPlacement): void {
+function addJournal(
+    level: JournalEntry["level"],
+    message: LocalizedTextDto,
+    p: MockPlacement
+): void {
     journal.unshift({
         id: crypto.randomUUID(),
         time: new Date().toISOString(),
@@ -428,7 +425,7 @@ function applyCommand(
         p.fileState = "Installed";
         addJournal(
             "Info",
-            `Раскладка завершена: ${plural(p.files.length, fileForms)} в ${p.destinationRoot}`,
+            text("applyDone", { installed: String(p.files.length), skipped: "0" }),
             p
         );
     } else if (kind === "AssignCategory" && categoryId) {
@@ -438,23 +435,23 @@ function applyCommand(
             p.categoryId = category.id;
             p.status = "Planned";
             p.error = null;
-            p.reason = "Категория выбрана вручную";
+            p.reason = text("categoryChosenManually");
             p.destinationRoot = `${category.destination}/${titleOf(p.torrentName)}`;
             p.skippedFiles = plan.skippedFiles;
-            addJournal("Info", `Категория «${category.name}» выбрана вручную`, p);
+            addJournal("Info", text("categoryAssigned", { category: category.name }), p);
         }
     } else if (kind === "Retry") {
         p.status = p.fileState === "Installed" ? "Done" : "Planned";
         p.error = null;
-        addJournal("Info", "Повторная попытка поставлена на выполнение", p);
+        addJournal("Info", text("planUpdated"), p);
     } else if (kind === "Ignore") {
         p.status = "Ignored";
-        p.reason = "Пропущено вручную";
-        addJournal("Info", "Раздача пропущена вручную", p);
+        p.reason = text("ignoredManually");
+        addJournal("Info", text("ignoredManually"), p);
     } else if (kind === "Rollback") {
         p.status = "RolledBack";
         p.fileState = "RolledBack";
-        addJournal("Info", "Откат выполнен: файлы убраны из библиотеки", p);
+        addJournal("Info", text("rollbackDone"), p);
     }
 }
 
@@ -466,6 +463,26 @@ function enqueue(p: MockPlacement, kind: PlacementCommandKind, categoryId: strin
     }, executionDelayMs);
     pendingCommands.add(timer);
 }
+
+const commandCodes = {
+    Approve: "commandApprove",
+    AssignCategory: "commandAssignCategory",
+    Retry: "commandRetry",
+    Ignore: "commandIgnore",
+    Rollback: "commandRollback",
+} as const;
+
+const statusCodes = {
+    Unclassified: "statusUnclassified",
+    Planned: "statusPlanned",
+    Applying: "statusApplying",
+    Done: "statusDone",
+    Failed: "statusFailed",
+    Ignored: "statusIgnored",
+    RollingBack: "statusRollingBack",
+    RolledBack: "statusRolledBack",
+    CleaningSource: "statusCleaningSource",
+} as const;
 
 function statusDto(): StatusDto {
     const counts = Object.fromEntries(
@@ -485,7 +502,7 @@ function statusDto(): StatusDto {
 
 function diagnosticsDto(): DiagnosticsDto {
     return {
-        transmission: { ok: true, message: "Подключено, версия 4.1.0 (mock)" },
+        transmission: { ok: true, text: text("transmissionVersion", { version: "4.1.0 (mock)" }) },
         source: {
             path: settingsState.value.pathMapping.librarySourceDir,
             exists: true,
@@ -498,9 +515,7 @@ function diagnosticsDto(): DiagnosticsDto {
                 exists: !!category.destination,
                 writable: !!category.destination,
                 hardlinkSupported: !!category.destination && !broken,
-                message: broken
-                    ? "Хардлинк не работает: папка категории и папка загрузок на разных дисках. Выберите действие «Копия»."
-                    : null,
+                message: broken ? text("crossDevice") : null,
             };
         }),
     };
@@ -516,17 +531,13 @@ function validateTemplateFields(category: Category, field: string): ValidationEr
             new RegExp(category.namePattern.replace(/^\(\?i\)/, ""), "i");
         } catch (e) {
             groups = null;
-            errors.push({
-                field: patternField,
-                message: `Регулярное выражение не компилируется: ${(e as Error).message}`,
-            });
+            errors.push(
+                validation(patternField, "patternNotCompiled", { error: (e as Error).message })
+            );
         }
         for (const match of category.namePattern.matchAll(/\(\?<([^>!=][^>]*)>/g)) {
             if (!/^[A-Za-z][A-Za-z0-9]*$/.test(match[1])) {
-                errors.push({
-                    field: patternField,
-                    message: `Имя группы «${match[1]}» недопустимо: только латиница и цифры, первая — буква.`,
-                });
+                errors.push(validation(patternField, "groupNameInvalid", { group: match[1] }));
             }
         }
         if (groups) {
@@ -539,21 +550,19 @@ function validateTemplateFields(category: Category, field: string): ValidationEr
     const known = [...new Set(["name", "title", "season", ...groups])];
     for (const match of category.template.matchAll(tokenPattern)) {
         if (!known.includes(match[1])) {
-            errors.push({
-                field: templateField,
-                message: `Неизвестный токен {${match[1]}}. Допустимы: ${known.map(name => `{${name}}`).join(", ")}.`,
-            });
+            errors.push(
+                validation(templateField, "unknownToken", {
+                    token: `{${match[1]}}`,
+                    allowed: known.map(name => `{${name}}`).join(", "),
+                })
+            );
             return errors;
         }
     }
     if (/[{}]/.test(category.template.replace(tokenPattern, ""))) {
-        errors.push({
-            field: templateField,
-            message:
-                "Шаблон содержит незакрытую или лишнюю фигурную скобку. Токены записываются как {имя} или {имя:00}.",
-        });
+        errors.push(validation(templateField, "malformedToken"));
     } else if (!category.template) {
-        errors.push({ field: templateField, message: "Путь не указан." });
+        errors.push(validation(templateField, "pathNotSet"));
     }
     return errors;
 }
@@ -599,21 +608,12 @@ function isValidTransmissionUrl(url: string): boolean {
 function validateTransmission(connection: TransmissionConnection): ValidationError[] {
     const errors: ValidationError[] = [];
     if (connection.url && !isValidTransmissionUrl(connection.url)) {
-        errors.push({
-            field: "transmission.url",
-            message: transmissionUrlInvalidMessage,
-        });
+        errors.push(validation("transmission.url", "transmissionUrlInvalid"));
     } else if (connection.url && hasCredentialsInUrl(connection.url)) {
-        errors.push({
-            field: "transmission.url",
-            message: transmissionUrlCredentialsMessage,
-        });
+        errors.push(validation("transmission.url", "transmissionUrlCredentials"));
     }
     if (!connection.user && connection.password) {
-        errors.push({
-            field: "transmission.user",
-            message: "Пароль задан без логина.",
-        });
+        errors.push(validation("transmission.user", "passwordWithoutUser"));
     }
     return errors;
 }
@@ -638,41 +638,38 @@ function publicSettings(settings: StowageSettings): StowageSettings {
 
 function testTransmission(connection: TransmissionConnection): TransmissionDiagnosticsDto {
     if (!connection.url) {
-        return { ok: false, message: transmissionUrlNotSetMessage };
+        return { ok: false, text: text("transmissionUrlNotSet") };
     }
     const host = new URL(connection.url);
     if (host.hostname === "unreachable") {
         return {
             ok: false,
-            message: `Transmission недоступен: Name or service not known (${host.host})`,
+            text: text("transmissionUnavailable", {
+                error: `Name or service not known (${host.host})`,
+            }),
         };
     }
     if (connection.password === "wrong") {
-        return { ok: false, message: transmissionUnauthorizedMessage };
+        return { ok: false, text: text("transmissionUnauthorized") };
     }
-    return { ok: true, message: transmissionVersion };
+    return { ok: true, text: text("transmissionVersion", { version: transmissionVersion }) };
 }
 
 function validateSettings(settings: StowageSettings): ValidationError[] {
     const errors: ValidationError[] = [...validateTransmission(settings.transmission)];
     if (settings.pollIntervalSeconds < 10 || settings.pollIntervalSeconds > 3600) {
-        errors.push({
-            field: "pollIntervalSeconds",
-            message: "Интервал опроса: от 10 до 3600 секунд",
-        });
+        errors.push(validation("pollIntervalSeconds", "pollIntervalRange"));
     }
     settings.categories.forEach((category, index) => {
         if (!category.name.trim()) {
-            errors.push({
-                field: `categories[${index}].name`,
-                message: "Укажите название категории",
-            });
+            errors.push(validation(`categories[${index}].name`, "categoryNameRequired"));
         }
         if (category.destination.startsWith("/")) {
-            errors.push({
-                field: `categories[${index}].destination`,
-                message: "Папка должна быть относительной, без начального «/»",
-            });
+            errors.push(
+                validation(`categories[${index}].destination`, "pathEmptySegment", {
+                    path: category.destination,
+                })
+            );
         }
         if (category.layout === "Template") {
             errors.push(...validateTemplateFields(category, `categories[${index}]`));
@@ -680,10 +677,7 @@ function validateSettings(settings: StowageSettings): ValidationError[] {
     });
     settings.rules.forEach((rule, index) => {
         if (!rule.name.trim()) {
-            errors.push({
-                field: `rules[${index}].name`,
-                message: "Укажите название правила",
-            });
+            errors.push(validation(`rules[${index}].name`, "ruleNameRequired"));
         }
     });
     return errors;
@@ -825,7 +819,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         );
     } else if (path === "/api/placements/approve-all" && method === "POST") {
         if (settingsState.value.mode === "DryRun") {
-            send(res, 400, { message: "В пробном режиме раскладка отключена" });
+            send(res, 400, {
+                errors: [
+                    validation(
+                        "",
+                        "actionUnavailable",
+                        {},
+                        { action: text("commandApprove"), status: text("statusPlanned") }
+                    ),
+                ],
+            });
             return;
         }
         const planned = placements.filter(p => p.status === "Planned" && !p.queuedCommand);
@@ -843,10 +846,20 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
             !availableActions(target, settingsState.value.mode).includes(body.kind)
         ) {
             send(res, 400, {
-                message: "Это действие сейчас недоступно для раздачи",
+                errors: [
+                    validation(
+                        "",
+                        "actionUnavailable",
+                        {},
+                        {
+                            action: text(commandCodes[body?.kind ?? "Approve"]),
+                            status: text(statusCodes[target.status]),
+                        }
+                    ),
+                ],
             });
         } else if (body.kind === "AssignCategory" && !body.categoryId) {
-            send(res, 400, { message: "Выберите категорию" });
+            send(res, 400, { errors: [validation("categoryId", "categoryNotFound")] });
         } else {
             enqueue(target, body.kind, body.categoryId ?? null);
             send(res, 202);
@@ -863,9 +876,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     } else if (path === "/api/settings" && method === "PUT") {
         const body = (await readBody(req)) as StowageSettings;
         if (body.revision !== settingsState.value.revision) {
-            send(res, 409, {
-                message: "Настройки изменились в другой вкладке",
-            });
+            send(res, 409, text("settingsConflict"));
             return;
         }
         const resolved = {
@@ -904,17 +915,16 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
         if (!body || !Array.isArray(body.categories) || !Array.isArray(body.rules)) {
             send(res, 400, {
                 errors: [
-                    {
-                        field: "categories",
-                        message: "В файле нет списка категорий и правил",
-                    },
+                    validation("", "notSettingsFile", {
+                        error: "categories and rules are missing",
+                    }),
                 ],
             });
             return;
         }
         if (!body.transmission) {
             send(res, 400, {
-                errors: [{ field: "transmission", message: "Значение не задано." }],
+                errors: [validation("transmission", "valueNotSet")],
             });
             return;
         }
@@ -954,7 +964,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
     } else if (path === "/api/journal") {
         const placementId = url.searchParams.get("placementId");
         const minLevel = url.searchParams.get("minLevel");
-        const search = (url.searchParams.get("search") ?? "").toLowerCase();
+        const search = url.searchParams.get("search") ?? "";
+        const codes = url.searchParams.getAll("codes");
         const limit = Number(url.searchParams.get("limit") ?? 200);
         const minIndex = minLevel
             ? journalLevels.indexOf(minLevel as (typeof journalLevels)[number])
@@ -967,7 +978,7 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
                     entry =>
                         (!placementId || entry.placementId === placementId) &&
                         journalLevels.indexOf(entry.level) >= minIndex &&
-                        (entry.message + entry.torrentName).toLowerCase().includes(search)
+                        matchesSearch(entry.message, entry.torrentName, search, codes)
                 )
                 .slice(0, limit)
         );

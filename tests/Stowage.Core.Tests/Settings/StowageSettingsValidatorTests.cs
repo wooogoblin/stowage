@@ -1,4 +1,5 @@
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Tests.Settings {
     [TestFixture]
@@ -6,8 +7,7 @@ namespace Stowage.Core.Tests.Settings {
         const int SeriesIndex = 0;
         const int ExtensionRuleIndex = 4;
         const int LabelRuleIndex = 0;
-        const string NotSet = "Значение не задано.";
-        const string CompileErrorPrefix = "Регулярное выражение не компилируется: ";
+        static readonly LocalizedText NotSet = new(TextCodes.ValueNotSet);
 
         static StowageSettings Base() {
             StowageSettings defaults = DefaultSettingsBuilder.Build() with {
@@ -24,15 +24,15 @@ namespace Stowage.Core.Tests.Settings {
             return settings with { Rules = settings.Rules.Select((r, i) => i == index ? change(r) : r).ToList() };
         }
 
-        static void AssertSingleError(StowageSettings settings, string field, string message) {
-            Assert.That(StowageSettingsValidator.Validate(settings), Is.EqualTo(new[] { new ValidationError(field, message) }));
+        static void AssertSingleError(StowageSettings settings, string field, LocalizedText text) {
+            Assert.That(StowageSettingsValidator.Validate(settings), Is.EqualTo(new[] { new ValidationError(field, text) }));
         }
 
-        static void AssertSingleErrorStartingWith(StowageSettings settings, string field, string messagePrefix) {
+        static void AssertSingleErrorWithCode(StowageSettings settings, string field, string code) {
             IReadOnlyList<ValidationError> errors = StowageSettingsValidator.Validate(settings);
 
             Assert.That(errors.Select(e => e.Field), Is.EqualTo(new[] { field }));
-            Assert.That(errors[0].Message, Does.StartWith(messagePrefix));
+            Assert.That(errors[0].Text.Code, Is.EqualTo(code));
         }
 
         [Test]
@@ -47,7 +47,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { PollIntervalSeconds = seconds },
                 "pollIntervalSeconds",
-                "Интервал опроса должен быть от 10 до 3600 секунд.");
+                new LocalizedText(TextCodes.PollIntervalRange));
         }
 
         [TestCase(10)]
@@ -62,7 +62,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { RetentionDays = days },
                 "retentionDays",
-                "Срок хранения должен быть от 1 до 3650 дней.");
+                new LocalizedText(TextCodes.RetentionRange));
         }
 
         [Test]
@@ -76,7 +76,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { PathMapping = new PathMapping(dir, "VIDEO/Downloads") },
                 "pathMapping.transmissionDownloadDir",
-                "Папка загрузок Transmission должна быть абсолютным путём, например /downloads.");
+                new LocalizedText(TextCodes.DownloadDirNotAbsolute));
         }
 
         [Test]
@@ -84,7 +84,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { PathMapping = new PathMapping(null!, "VIDEO/Downloads") },
                 "pathMapping.transmissionDownloadDir",
-                "Папка загрузок Transmission должна быть абсолютным путём, например /downloads.");
+                new LocalizedText(TextCodes.DownloadDirNotAbsolute));
         }
 
         [Test]
@@ -92,7 +92,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { PathMapping = new PathMapping("/downloads", "VIDEO/../Downloads") },
                 "pathMapping.librarySourceDir",
-                "Путь «VIDEO/../Downloads» содержит элемент «..».");
+                new LocalizedText(TextCodes.PathDotSegment, ("path", "VIDEO/../Downloads"), ("segment", "..")));
         }
 
         [Test]
@@ -100,7 +100,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { PathMapping = new PathMapping("/downloads", "") },
                 "pathMapping.librarySourceDir",
-                "Путь не указан.");
+                new LocalizedText(TextCodes.PathNotSet));
         }
 
         [TestCase("", "", "")]
@@ -122,7 +122,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { Transmission = new TransmissionConnection(url, "", "") },
                 "transmission.url",
-                "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #.");
+                new LocalizedText(TextCodes.TransmissionUrlInvalid));
         }
 
         [TestCase("http://media:s3cret@nas.local:9091/transmission/rpc")]
@@ -131,7 +131,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { Transmission = new TransmissionConnection(url, "", "") },
                 "transmission.url",
-                "Логин и пароль укажите в отдельных полях, а не в адресе.");
+                new LocalizedText(TextCodes.TransmissionUrlCredentials));
         }
 
         [Test]
@@ -139,7 +139,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { Transmission = new TransmissionConnection("http://nas.local:9091/transmission/rpc", "", "s3cret") },
                 "transmission.user",
-                "Пароль задан без логина.");
+                new LocalizedText(TextCodes.PasswordWithoutUser));
         }
 
         [Test]
@@ -193,7 +193,7 @@ namespace Stowage.Core.Tests.Settings {
 
             Assert.That(
                 StowageSettingsValidator.Validate(settings).Where(e => e.Field.StartsWith("categories")),
-                Is.EqualTo(new[] { new ValidationError("categories[1].id", "Идентификатор категории не уникален.") }));
+                Is.EqualTo(new[] { new ValidationError("categories[1].id", new LocalizedText(TextCodes.CategoryIdNotUnique)) }));
         }
 
         [TestCase("")]
@@ -203,7 +203,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), 2, c => c with { Name = name! }),
                 "categories[2].name",
-                "Укажите название категории.");
+                new LocalizedText(TextCodes.CategoryNameRequired));
         }
 
         [Test]
@@ -219,7 +219,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), 1, c => c with { Destination = "VIDEO/../Movies" }),
                 "categories[1].destination",
-                "Путь «VIDEO/../Movies» содержит элемент «..».");
+                new LocalizedText(TextCodes.PathDotSegment, ("path", "VIDEO/../Movies"), ("segment", "..")));
         }
 
         [TestCase("VIDEO/Downloads")]
@@ -228,7 +228,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), 1, c => c with { Destination = destination }),
                 "categories[1].destination",
-                "Папка назначения находится внутри папки загрузок.");
+                new LocalizedText(TextCodes.DestinationInsideDownloads));
         }
 
         [Test]
@@ -236,7 +236,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), 1, c => c with { Destination = "VIDEO" }),
                 "categories[1].destination",
-                "Папка назначения содержит папку загрузок.");
+                new LocalizedText(TextCodes.DestinationContainsDownloads));
         }
 
         [Test]
@@ -251,7 +251,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), SeriesIndex, c => c with { Template = "{title}/{year}" }),
                 "categories[0].template",
-                "Неизвестный токен {year}. Допустимы: {name}, {title}, {season}.");
+                new LocalizedText(TextCodes.UnknownToken, ("token", "{year}"), ("allowed", "{name}, {title}, {season}")));
         }
 
         [Test]
@@ -259,7 +259,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), SeriesIndex, c => c with { Template = "{title/Season" }),
                 "categories[0].template",
-                "Шаблон содержит незакрытую или лишнюю фигурную скобку. Токены записываются как {имя} или {имя:00}.");
+                new LocalizedText(TextCodes.MalformedToken));
         }
 
         [Test]
@@ -267,7 +267,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), SeriesIndex, c => c with { Template = "{title}//Season {season:00}" }),
                 "categories[0].template",
-                "Путь «x//Season 1» содержит пустой элемент.");
+                new LocalizedText(TextCodes.PathEmptySegment, ("path", "x//Season 1")));
         }
 
         [Test]
@@ -275,7 +275,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), SeriesIndex, c => c with { Template = "" }),
                 "categories[0].template",
-                "Путь не указан.");
+                new LocalizedText(TextCodes.PathNotSet));
         }
 
         [Test]
@@ -288,10 +288,10 @@ namespace Stowage.Core.Tests.Settings {
 
         [Test]
         public void Validate_NamePatternDoesNotCompile_ReturnsErrorWithDotNetMessage_Test() {
-            AssertSingleErrorStartingWith(
+            AssertSingleErrorWithCode(
                 WithCategory(Base(), SeriesIndex, c => c with { NamePattern = "(?<artist>" }),
                 "categories[0].namePattern",
-                CompileErrorPrefix);
+                TextCodes.PatternNotCompiled);
         }
 
         [TestCase("(?<_artist>.+)", "_artist")]
@@ -300,7 +300,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), SeriesIndex, c => c with { NamePattern = pattern, Template = "{name}" }),
                 "categories[0].namePattern",
-                $"Имя группы «{groupName}» недопустимо: только латиница и цифры, первая — буква.");
+                new LocalizedText(TextCodes.GroupNameInvalid, ("group", groupName)));
         }
 
         [Test]
@@ -321,7 +321,7 @@ namespace Stowage.Core.Tests.Settings {
                     SeriesIndex,
                     c => c with { NamePattern = "^(?<artist>.+?) - (?<album>.+)$", Template = "{band}/{album}" }),
                 "categories[0].template",
-                "Неизвестный токен {band}. Допустимы: {name}, {title}, {season}, {artist}, {album}.");
+                new LocalizedText(TextCodes.UnknownToken, ("token", "{band}"), ("allowed", "{name}, {title}, {season}, {artist}, {album}")));
         }
 
         [Test]
@@ -336,10 +336,10 @@ namespace Stowage.Core.Tests.Settings {
 
         [Test]
         public void Validate_UnknownTokenWhenNamePatternDoesNotCompile_ReportsOnlyPattern_Test() {
-            AssertSingleErrorStartingWith(
+            AssertSingleErrorWithCode(
                 WithCategory(Base(), SeriesIndex, c => c with { NamePattern = "(", Template = "{artist}" }),
                 "categories[0].namePattern",
-                CompileErrorPrefix);
+                TextCodes.PatternNotCompiled);
         }
 
         [TestCase(CategoryLayout.Flatten)]
@@ -377,7 +377,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), 1, c => c with { MinFileSizeMiB = -1 }),
                 "categories[1].minFileSizeMiB",
-                "Минимальный размер файла не может быть отрицательным.");
+                new LocalizedText(TextCodes.MinFileSizeNegative));
         }
 
         [Test]
@@ -393,7 +393,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithCategory(Base(), 1, c => c with { Cleanup = new CleanupPolicy(CleanupKind.AfterThreshold, null, 0) }),
                 "categories[1].cleanup.kind",
-                "Для очистки после порога задайте срок раздачи или ратио.");
+                new LocalizedText(TextCodes.ThresholdRequired));
         }
 
         [Test]
@@ -414,7 +414,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { DefaultCleanup = new CleanupPolicy(CleanupKind.AfterThreshold, null, null) },
                 "defaultCleanup.kind",
-                "Для очистки после порога задайте срок раздачи или ратио.");
+                new LocalizedText(TextCodes.ThresholdRequired));
         }
 
         [Test]
@@ -429,7 +429,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { DefaultCleanup = new CleanupPolicy(CleanupKind.Never, seedDays, null) },
                 "defaultCleanup.seedDays",
-                "Срок раздачи должен быть числом не меньше 0.");
+                new LocalizedText(TextCodes.SeedDaysInvalid));
         }
 
         [TestCase(-0.5)]
@@ -439,14 +439,14 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 Base() with { DefaultCleanup = new CleanupPolicy(CleanupKind.Never, null, ratio) },
                 "defaultCleanup.ratio",
-                "Ратио должно быть числом не меньше 0.");
+                new LocalizedText(TextCodes.RatioInvalid));
         }
 
         [Test]
         public void Validate_DuplicateRuleId_ReturnsErrorForSecondOccurrence_Test() {
             StowageSettings settings = WithRule(Base(), 1, r => r with { Id = Base().Rules[0].Id });
 
-            AssertSingleError(settings, "rules[1].id", "Идентификатор правила не уникален.");
+            AssertSingleError(settings, "rules[1].id", new LocalizedText(TextCodes.RuleIdNotUnique));
         }
 
         [Test]
@@ -454,7 +454,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithRule(Base(), LabelRuleIndex, r => r with { Name = " " }),
                 "rules[0].name",
-                "Укажите название правила.");
+                new LocalizedText(TextCodes.RuleNameRequired));
         }
 
         [Test]
@@ -462,7 +462,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithRule(Base(), 3, r => r with { CategoryId = Guid.NewGuid() }),
                 "rules[3].categoryId",
-                "Выбранная категория не существует.");
+                new LocalizedText(TextCodes.RuleCategoryMissing));
         }
 
         [Test]
@@ -470,7 +470,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithRule(Base(), LabelRuleIndex, r => r with { Labels = [] }),
                 "rules[0]",
-                "Задайте хотя бы одно условие.");
+                new LocalizedText(TextCodes.ConditionRequired));
         }
 
         [Test]
@@ -478,7 +478,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithRule(Base(), LabelRuleIndex, r => r with { NamePattern = "(" }),
                 "rules[0].namePattern",
-                "Шаблон имени не является корректным регулярным выражением.");
+                new LocalizedText(TextCodes.RulePatternInvalid));
         }
 
         [Test]
@@ -519,7 +519,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithRule(Base(), ExtensionRuleIndex, r => r with { MinExtensionSharePercent = share }),
                 "rules[4].minExtensionSharePercent",
-                "Доля расширений должна быть от 1 до 100 процентов.");
+                new LocalizedText(TextCodes.ExtensionShareRange));
         }
 
         [Test]
@@ -527,7 +527,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithRule(Base(), ExtensionRuleIndex, r => r with { MaxMatchingFiles = 0 }),
                 "rules[4].maxMatchingFiles",
-                "Максимальное число файлов должно быть не меньше 1.");
+                new LocalizedText(TextCodes.MaxFilesMin));
         }
 
         [Test]
@@ -535,7 +535,7 @@ namespace Stowage.Core.Tests.Settings {
             AssertSingleError(
                 WithRule(Base(), LabelRuleIndex, r => r with { MaxMatchingFiles = 1 }),
                 "rules[0].maxMatchingFiles",
-                "Максимальное число файлов задаётся только вместе с расширениями.");
+                new LocalizedText(TextCodes.MaxFilesNeedsExtensions));
         }
     }
 }

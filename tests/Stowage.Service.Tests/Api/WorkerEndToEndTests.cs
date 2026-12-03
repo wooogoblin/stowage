@@ -45,7 +45,7 @@ namespace Stowage.Service.Tests.Api {
                 "/api/settings",
                 initial with {
                     Mode = ProcessingMode.Automatic,
-                    Categories = initial.Categories.Select(c => c.Name == "Сериалы" ? c with { Destination = "VIDEO/Series" } : c).ToList()
+                    Categories = initial.Categories.Select(c => c.Name == "TV Shows" ? c with { Destination = "VIDEO/Series" } : c).ToList()
                 },
                 StowageJson.Options);
             Directory.CreateDirectory(Path.Combine(factory.DataRoot, "VIDEO", "Series"));
@@ -64,8 +64,8 @@ namespace Stowage.Service.Tests.Api {
             }
 
             string destination = Path.Combine(factory.DataRoot, "VIDEO", "Series", "Severance", "Season 02", FileName);
-            Assert.That(placement.ValueKind, Is.EqualTo(JsonValueKind.Object), "Раскладка не дошла до статуса Done");
-            Assert.That(placement.GetProperty("categoryName").GetString(), Is.EqualTo("Сериалы"));
+            Assert.That(placement.ValueKind, Is.EqualTo(JsonValueKind.Object), "Placement did not reach status Done");
+            Assert.That(placement.GetProperty("categoryName").GetString(), Is.EqualTo("TV Shows"));
             Assert.That(File.ReadAllText(destination), Is.EqualTo("episode-data"));
             File.AppendAllText(source, "-tail");
             Assert.That(File.ReadAllText(destination), Is.EqualTo("episode-data-tail"));

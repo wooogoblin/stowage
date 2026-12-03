@@ -1,4 +1,5 @@
 using Stowage.Core.Placements;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Journal {
     public static class JournalRepositoryExtensions {
@@ -7,7 +8,7 @@ namespace Stowage.Core.Journal {
             TimeProvider timeProvider,
             Placement placement,
             JournalLevel level,
-            string message,
+            LocalizedText message,
             CancellationToken cancellationToken) {
             return repository.AddAsync(
                 new JournalEntry(Guid.NewGuid(), timeProvider.GetUtcNow(), level, placement.Id, placement.TorrentName, message),

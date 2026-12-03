@@ -7,6 +7,7 @@ using Stowage.Core.Placements;
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 using Stowage.Core.Validation;
 
@@ -27,8 +28,8 @@ namespace Stowage.Core.Tests.Facades {
         [SetUp]
         public void SetUp() {
             StowageSettings settings = TestSettings.Create(ProcessingMode.Approval);
-            seriesId = TestSettings.Category(settings, "Сериалы").Id;
-            moviesId = TestSettings.Category(settings, "Фильмы").Id;
+            seriesId = TestSettings.Category(settings, "TV Shows").Id;
+            moviesId = TestSettings.Category(settings, "Movies").Id;
             placements = new InMemoryPlacementRepository();
             settingsRepository = new InMemorySettingsRepository(settings);
             torrents = [];
@@ -87,7 +88,7 @@ namespace Stowage.Core.Tests.Facades {
 
             PreviewResultDto result = await facade.PreviewAsync(request, CancellationToken.None);
 
-            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(seriesId, null, "Категория выбрана вручную")));
+            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(seriesId, null, new LocalizedText(TextCodes.CategoryChosenManually))));
             Assert.That(result.Plan, Is.Not.Null);
             Assert.That(result.Plan!.CategoryId, Is.EqualTo(seriesId));
             Assert.That(result.Plan.DestinationRoot, Is.EqualTo("VIDEO/Series"));
@@ -114,7 +115,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(
                 result.Classification,
-                Is.EqualTo(new ClassificationResult(seriesId, "Сериал по номеру сезона", "Правило «Сериал по номеру сезона»")));
+                Is.EqualTo(new ClassificationResult(seriesId, "TV episode by season number", new LocalizedText(TextCodes.RuleMatched, ("rule", "TV episode by season number")))));
             Assert.That(result.Plan!.Files.Single().Destination, Is.EqualTo("VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.mkv"));
         }
 
@@ -125,20 +126,20 @@ namespace Stowage.Core.Tests.Facades {
 
             PreviewResultDto result = await facade.PreviewAsync(request, CancellationToken.None);
 
-            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(seriesId, "Серии по номеру", "Правило «Серии по номеру»")));
+            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(seriesId, "Серии по номеру", new LocalizedText(TextCodes.RuleMatched, ("rule", "Серии по номеру")))));
             Assert.That(result.Plan!.Files.Single().Destination, Is.EqualTo("VIDEO/Series/Severance/Season 02/" + EpisodeName));
         }
 
         [Test]
         public async Task PreviewAsync_DraftCategoryWithSavedId_ReplacesSavedCategory_Test() {
-            Category draft = TestSettings.Category(settingsRepository.Current, "Сериалы") with { Destination = "VIDEO/TV" };
+            Category draft = TestSettings.Category(settingsRepository.Current, "TV Shows") with { Destination = "VIDEO/TV" };
             PreviewRequest request = new(null, EpisodeName, seriesId, draft, null);
 
             PreviewResultDto result = await facade.PreviewAsync(request, CancellationToken.None);
 
             Assert.That(result.Plan!.DestinationRoot, Is.EqualTo("VIDEO/TV"));
             Assert.That(result.Plan.Files.Single().Destination, Is.EqualTo("VIDEO/TV/Severance/Season 02/" + EpisodeName));
-            Assert.That(TestSettings.Category(settingsRepository.Current, "Сериалы").Destination, Is.EqualTo("VIDEO/Series"));
+            Assert.That(TestSettings.Category(settingsRepository.Current, "TV Shows").Destination, Is.EqualTo("VIDEO/Series"));
         }
 
         [Test]
@@ -164,7 +165,7 @@ namespace Stowage.Core.Tests.Facades {
 
             PreviewResultDto result = await facade.PreviewAsync(request, CancellationToken.None);
 
-            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(draftId, null, "Категория выбрана вручную")));
+            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(draftId, null, new LocalizedText(TextCodes.CategoryChosenManually))));
             Assert.That(
                 result.Plan!.Files,
                 Is.EqualTo(new[] { new PlannedFile("VIDEO/Downloads/" + EpisodeName, "VIDEO/Docs/" + EpisodeName, FileAction.Copy, TorrentBuilder.GiB) }));
@@ -172,13 +173,13 @@ namespace Stowage.Core.Tests.Facades {
 
         [Test]
         public void PreviewAsync_InvalidDraftCategory_ThrowsValidationErrors_Test() {
-            Category draft = TestSettings.Category(settingsRepository.Current, "Фильмы") with { Id = Guid.NewGuid(), Name = "" };
+            Category draft = TestSettings.Category(settingsRepository.Current, "Movies") with { Id = Guid.NewGuid(), Name = "" };
             PreviewRequest request = new(null, EpisodeName, null, draft, null);
 
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
                 () => facade.PreviewAsync(request, CancellationToken.None));
 
-            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categories[4].name", "Укажите название категории.") }));
+            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categories[4].name", new LocalizedText(TextCodes.CategoryNameRequired)) }));
         }
 
         [Test]
@@ -192,7 +193,7 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(
                 exception!.Errors,
                 Is.EqualTo(new[] {
-                    new ValidationError("rules[0].namePattern", "Шаблон имени не является корректным регулярным выражением.")
+                    new ValidationError("rules[0].namePattern", new LocalizedText(TextCodes.RulePatternInvalid))
                 }));
         }
 
@@ -203,7 +204,7 @@ namespace Stowage.Core.Tests.Facades {
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
                 () => facade.PreviewAsync(request, CancellationToken.None));
 
-            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categoryId", "Категория не найдена") }));
+            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categoryId", new LocalizedText(TextCodes.CategoryNotFound)) }));
         }
 
         [Test]
@@ -215,7 +216,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(
                 exception!.Errors,
-                Is.EqualTo(new[] { new ValidationError("fileName", "Выберите раздачу или введите имя файла") }));
+                Is.EqualTo(new[] { new ValidationError("fileName", new LocalizedText(TextCodes.NothingToPreview)) }));
         }
 
         [Test]
@@ -230,7 +231,7 @@ namespace Stowage.Core.Tests.Facades {
             VerifyTorrentsRequestedWithSavedConnection();
             Assert.That(
                 result.Classification,
-                Is.EqualTo(new ClassificationResult(seriesId, "Сериал по номеру сезона", "Правило «Сериал по номеру сезона»")));
+                Is.EqualTo(new ClassificationResult(seriesId, "TV episode by season number", new LocalizedText(TextCodes.RuleMatched, ("rule", "TV episode by season number")))));
             Assert.That(
                 result.Plan!.Files,
                 Is.EqualTo(new[] {
@@ -251,7 +252,7 @@ namespace Stowage.Core.Tests.Facades {
 
             PreviewResultDto result = await facade.PreviewAsync(request, CancellationToken.None);
 
-            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(moviesId, null, "Категория выбрана вручную")));
+            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(moviesId, null, new LocalizedText(TextCodes.CategoryChosenManually))));
             Assert.That(result.Plan!.Files.Single().Destination, Is.EqualTo("VIDEO/Movies/" + EpisodeName));
         }
 
@@ -274,7 +275,7 @@ namespace Stowage.Core.Tests.Facades {
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
                 () => facade.PreviewAsync(request, CancellationToken.None));
 
-            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("placementId", "Раскладка не найдена") }));
+            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("placementId", new LocalizedText(TextCodes.PlacementNotFound)) }));
         }
 
         [Test]
@@ -287,7 +288,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(
                 exception!.Errors,
-                Is.EqualTo(new[] { new ValidationError("placementId", "Раздачи больше нет в Transmission") }));
+                Is.EqualTo(new[] { new ValidationError("placementId", new LocalizedText(TextCodes.TorrentGone)) }));
         }
 
         [Test]
@@ -307,7 +308,7 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(
                 previews,
                 Is.EqualTo(new[] {
-                    new RulePreviewDto(EpisodeName, seriesId, "Сериал по номеру сезона", null, null),
+                    new RulePreviewDto(EpisodeName, seriesId, "TV episode by season number", null, null),
                     new RulePreviewDto("Documentary.Collection", null, null, moviesId, "Документалки в фильмы")
                 }));
         }
@@ -336,12 +337,12 @@ namespace Stowage.Core.Tests.Facades {
 
             VerifyTorrentsRequestedWithSavedConnection();
             Assert.That(plans.Select(p => (p.TorrentName, p.CategoryName)), Is.EqualTo(new (string, string?)[] {
-                (EpisodeName, "Сериалы"),
+                (EpisodeName, "TV Shows"),
                 ("Documentary.Collection", null)
             }));
             Assert.That(plans[0].Preview.Plan!.Files.Single().Destination, Is.EqualTo("VIDEO/Series/Severance/Season 02/" + EpisodeName));
             Assert.That(plans[1].Preview.Plan, Is.Null);
-            Assert.That(plans[1].Preview.Classification, Is.EqualTo(new ClassificationResult(null, null, "Ни одно правило не подошло")));
+            Assert.That(plans[1].Preview.Classification, Is.EqualTo(new ClassificationResult(null, null, new LocalizedText(TextCodes.NoRuleMatched))));
             Assert.That(placements.Items, Is.Empty);
             Assert.That(settingsRepository.Current.Revision, Is.EqualTo(0));
         }

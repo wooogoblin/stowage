@@ -3,20 +3,22 @@
         clickable
         square
         dense
-        :color="text.color"
-        :text-color="['warning', 'info'].includes(text.color) ? 'black' : 'white'"
-        :label="text.badge"
+        :color="color"
+        :text-color="['warning', 'info'].includes(color) ? 'black' : 'white'"
+        :label="t(`mode.${mode}.title`)"
         :to="{ name: 'settings' }"
-        aria-label="Режим работы, перейти в настройки"
+        :aria-label="t('layout.modeBadge')"
     />
 </template>
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import type { ProcessingMode } from "@/api/types";
-import { modeTexts } from "@/texts/modeTexts";
+import { modeColors } from "@/texts/colors";
 
 const props = defineProps<{ mode: ProcessingMode }>();
 
-const text = computed(() => modeTexts[props.mode]);
+const { t } = useI18n();
+const color = computed(() => modeColors[props.mode]);
 </script>

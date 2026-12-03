@@ -3,15 +3,15 @@
         <q-card-section v-if="connection" class="column q-gutter-y-md">
             <div>
                 <div class="text-h6">Transmission</div>
-                <div class="text-caption">Откуда Stowage берёт список раздач.</div>
+                <div class="text-caption">{{ t("transmission.intro") }}</div>
             </div>
             <q-input
                 v-model="connection.url"
                 dense
                 outlined
-                label="Адрес"
+                :label="t('transmission.url')"
                 placeholder="http://192.168.1.10:9091"
-                hint="Адрес веб-интерфейса Transmission. Путь /transmission/rpc можно не указывать."
+                :hint="t('transmission.urlHint')"
                 autocomplete="off"
                 :error="!!errorFor(fieldErrors, 'transmission.url')"
                 :error-message="errorFor(fieldErrors, 'transmission.url')"
@@ -20,7 +20,7 @@
                 v-model="connection.user"
                 dense
                 outlined
-                label="Логин"
+                :label="t('transmission.user')"
                 autocomplete="off"
                 :error="!!errorFor(fieldErrors, 'transmission.user')"
                 :error-message="errorFor(fieldErrors, 'transmission.user')"
@@ -31,7 +31,7 @@
                     dense
                     outlined
                     type="password"
-                    label="Пароль"
+                    :label="t('transmission.password')"
                     autocomplete="new-password"
                     :hint="passwordHint"
                 />
@@ -42,7 +42,7 @@
                     dense
                     class="q-mt-sm"
                     icon="sym_o_delete"
-                    label="Удалить пароль"
+                    :label="t('transmission.deletePassword')"
                     @click="connection.password = ''"
                 />
                 <q-btn
@@ -52,7 +52,7 @@
                     dense
                     class="q-mt-sm"
                     icon="sym_o_undo"
-                    label="Не удалять пароль"
+                    :label="t('transmission.keepPassword')"
                     @click="connection.password = null"
                 />
             </div>
@@ -61,7 +61,7 @@
                     outline
                     no-caps
                     icon="sym_o_lan"
-                    label="Проверить подключение"
+                    :label="t('transmission.test')"
                     :loading="testing"
                     @click="test"
                 />
@@ -75,28 +75,27 @@
                         size="20px"
                         class="q-mr-xs"
                     />
-                    <span role="status">{{
-                        result.ok ? `Подключено, Transmission ${result.message}` : result.message
-                    }}</span>
+                    <span role="status">{{ localize(result.text) }}</span>
                 </div>
             </div>
-            <div class="text-caption">
-                Если Transmission в той же сети Docker — укажите имя контейнера, например
-                http://transmission:9091, иначе IP сервера
-            </div>
+            <div class="text-caption">{{ t("transmission.dockerHint") }}</div>
         </q-card-section>
     </q-card>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { ApiError } from "@/api/client";
 import { settingsApi } from "@/api/settings";
 import type { TransmissionDiagnosticsDto, ValidationError } from "@/api/types";
+import { localize } from "@/i18n";
 import { useSettingsStore } from "@/stores/settings";
+import { errorList } from "@/utils/describeError";
 import { errorFor } from "@/utils/fieldErrors";
 import { notifyError } from "@/utils/notify";
 
+const { t } = useI18n();
 const settings = useSettingsStore();
 const testing = ref(false);
 const result = ref<TransmissionDiagnosticsDto | null>(null);
@@ -120,8 +119,8 @@ const passwordHint = computed(() => {
         return undefined;
     }
     return connection.value?.password === ""
-        ? "Пароль будет удалён при сохранении"
-        : "Пароль сохранён. Оставьте пустым, чтобы не менять";
+        ? t("transmission.passwordWillBeDeleted")
+        : t("transmission.passwordSaved");
 });
 
 watch(
@@ -144,10 +143,7 @@ async function test(): Promise<void> {
         result.value = await settingsApi.testTransmission({ ...connection.value });
     } catch (e) {
         if (e instanceof ApiError && e.status === 400) {
-            testErrors.value =
-                e.errors.length > 0
-                    ? e.errors
-                    : [{ field: "transmission.url", message: e.message }];
+            testErrors.value = errorList(e, "transmission.url");
         } else {
             notifyError(e);
         }

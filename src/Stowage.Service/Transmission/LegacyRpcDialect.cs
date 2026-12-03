@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Service.Transmission {
@@ -47,11 +48,13 @@ namespace Stowage.Service.Transmission {
             if(response.ValueKind != JsonValueKind.Object
                 || !response.TryGetProperty("result", out JsonElement result)
                 || result.ValueKind != JsonValueKind.String) {
-                throw new TransmissionException(TransmissionTexts.InvalidResponse, null);
+                throw new TransmissionException(new LocalizedText(TextCodes.TransmissionInvalidResponse), null);
             }
 
             if(result.GetString() != SuccessResult) {
-                throw new TransmissionException(string.Format(TransmissionTexts.RejectedFormat, result.GetString()), null);
+                throw new TransmissionException(
+                    new LocalizedText(TextCodes.TransmissionRejected, ("error", result.GetString()!)),
+                    null);
             }
 
             return response.TryGetProperty("arguments", out JsonElement arguments) ? arguments : default;

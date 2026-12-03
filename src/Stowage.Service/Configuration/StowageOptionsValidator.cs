@@ -6,15 +6,15 @@ namespace Stowage.Service.Configuration {
         public ValidateOptionsResult Validate(string? name, StowageOptions options) {
             List<string> failures = [];
             if(string.IsNullOrEmpty(options.AdminPassword)) {
-                failures.Add("Не задан STOWAGE_ADMIN_PASSWORD.");
+                failures.Add("STOWAGE_ADMIN_PASSWORD is not set.");
             }
 
             if(!ModePattern().IsMatch(options.DirectoryMode)) {
-                failures.Add("STOWAGE_DIRECTORY_MODE должен состоять из трёх восьмеричных цифр, например 775.");
+                failures.Add("STOWAGE_DIRECTORY_MODE must be three octal digits, such as 775.");
             }
 
             if(!ModePattern().IsMatch(options.FileMode)) {
-                failures.Add("STOWAGE_FILE_MODE должен состоять из трёх восьмеричных цифр, например 664.");
+                failures.Add("STOWAGE_FILE_MODE must be three octal digits, such as 664.");
             }
 
             return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);

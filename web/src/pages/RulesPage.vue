@@ -1,21 +1,21 @@
 <template>
     <q-page class="page-wrap">
         <div v-if="!settings.draft" class="text-grey-7">
-            {{ settings.loadError ?? "Загружаю настройки…" }}
+            {{
+                settings.loadError ? describeError(settings.loadError) : t("common.loadingSettings")
+            }}
         </div>
         <template v-else>
-            <SaveBar label="Сохранить порядок и правила" />
-            <ValidationErrorList :errors="settings.errors" title="Не удалось сохранить" />
+            <SaveBar :label="t('rules.save')" />
+            <ValidationErrorList :errors="settings.errors" :title="t('common.saveFailed')" />
             <div class="row items-center q-mb-sm">
-                <div class="col text-caption">
-                    Правила проверяются сверху вниз, срабатывает первое подходящее.
-                </div>
+                <div class="col text-caption">{{ t("rules.order") }}</div>
                 <q-btn
                     unelevated
                     no-caps
                     color="primary"
                     icon="sym_o_add"
-                    label="Добавить правило"
+                    :label="t('rules.add')"
                     @click="addRule"
                 />
             </div>
@@ -27,7 +27,7 @@
                     :categories="settings.draft.categories"
                     :is-first="index === 0"
                     :is-last="index === settings.draft.rules.length - 1"
-                    :problem="errorsUnder(settings.errors, `rules[${index}]`)[0]?.message"
+                    :problem="firstErrorUnder(settings.errors, `rules[${index}]`)"
                     @toggle="rule.enabled = $event"
                     @move="move(index, $event)"
                     @edit="edit(index)"
@@ -36,7 +36,7 @@
                     @drop="dropOn(index)"
                 />
                 <div v-if="settings.draft.rules.length === 0" class="text-grey-7">
-                    Правил нет: раздачи будут попадать в «Нужен разбор».
+                    {{ t("rules.empty") }}
                 </div>
             </div>
             <RulesPreviewPanel :rules="settings.draft.rules" />
@@ -56,6 +56,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from "vue";
 import { Dialog } from "quasar";
+import { useI18n } from "vue-i18n";
 import type { ClassificationRule } from "@/api/types";
 import RuleCard from "@/components/RuleCard.vue";
 import RuleEditorDialog from "@/components/RuleEditorDialog.vue";
@@ -63,9 +64,11 @@ import RulesPreviewPanel from "@/components/RulesPreviewPanel.vue";
 import SaveBar from "@/components/SaveBar.vue";
 import ValidationErrorList from "@/components/ValidationErrorList.vue";
 import { useSettingsStore } from "@/stores/settings";
-import { errorsUnder, stripPrefix } from "@/utils/fieldErrors";
+import { describeError } from "@/utils/describeError";
+import { errorsUnder, firstErrorUnder, stripPrefix } from "@/utils/fieldErrors";
 import { newGuid } from "@/utils/guid";
 
+const { t } = useI18n();
 const settings = useSettingsStore();
 const dialogOpen = ref(false);
 const editing = ref<{ index: number | null; rule: ClassificationRule } | null>(null);
@@ -146,10 +149,10 @@ function confirmRemove(index: number): void {
     }
     Dialog.create({
         color: "primary",
-        title: "Удалить правило",
-        message: `Удалить правило «${rule.name}»? Изменение применится после сохранения.`,
-        cancel: { label: "Отмена", flat: true, noCaps: true },
-        ok: { label: "Удалить", color: "negative", noCaps: true },
+        title: t("rules.deleteTitle"),
+        message: t("rules.deleteMessage", { rule: rule.name }),
+        cancel: { label: t("common.cancel"), flat: true, noCaps: true },
+        ok: { label: t("common.delete"), color: "negative", noCaps: true },
         persistent: true,
     }).onOk(() => settings.draft?.rules.splice(index, 1));
 }

@@ -2,6 +2,7 @@ using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Tests.Processing {
@@ -48,13 +49,13 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source, Destination }));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Начата раскладка", "Разложено файлов: 1, пропущено: 0" }));
+                Is.EqualTo(new[] { "Torrent found", "Placing started", "Files placed: 1, skipped: 0" }));
         }
 
         [Test]
         public async Task ProcessAsync_ApproveWithChangedPlan_SavesNewPlanWithoutApplying_Test() {
             (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
-            StowageSettings changed = TestSettings.WithCategory(harness.Settings, "Сериалы", c => c with { Destination = "VIDEO/TV" });
+            StowageSettings changed = TestSettings.WithCategory(harness.Settings, "TV Shows", c => c with { Destination = "VIDEO/TV" });
 
             await harness.RunCommandAsync(placement, PlacementCommandKind.Approve, null, changed);
 
@@ -66,7 +67,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "План изменился, подтвердите заново" }));
+                Is.EqualTo(new[] { "Torrent found", "Plan has changed, approve it again" }));
         }
 
         [Test]
@@ -78,7 +79,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Действие «Разложить» больше недоступно" }));
+                Is.EqualTo(new[] { "Torrent found", "Action \"Approve\" is no longer available" }));
             Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Warning));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
         }
@@ -93,7 +94,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Раздачи больше нет в Transmission, действие «Разложить» отменено" }));
+                Is.EqualTo(new[] { "Torrent found", "Torrent is no longer in Transmission, action \"Approve\" cancelled" }));
             Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Warning));
         }
 
@@ -114,14 +115,14 @@ namespace Stowage.Core.Tests.Processing {
         public async Task ProcessAsync_AssignCategoryInApprovalMode_ReplansWithoutApplying_Test() {
             (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Documentary());
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Unclassified));
-            Guid movies = TestSettings.Category(harness.Settings, "Фильмы").Id;
+            Guid movies = TestSettings.Category(harness.Settings, "Movies").Id;
 
             await harness.RunCommandAsync(placement, PlacementCommandKind.AssignCategory, movies);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
             Assert.That(placement.ManualCategoryId, Is.EqualTo(movies));
             Assert.That(placement.CategoryId, Is.EqualTo(movies));
-            Assert.That(placement.Reason, Is.EqualTo("Категория выбрана вручную"));
+            Assert.That(placement.Reason, Is.EqualTo(new LocalizedText(TextCodes.CategoryChosenManually)));
             Assert.That(placement.Error, Is.Null);
             Assert.That(
                 placement.Files.Select(f => f.Destination),
@@ -132,16 +133,16 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Имя не подошло под разбор категории «Фильмы»: 2 файла разложено как в раздаче.",
-                    "Категория выбрана вручную: Фильмы"
+                    "Torrent found",
+                    "Names did not match the pattern of category \"Movies\": 2 file(s) placed as in the torrent.",
+                    "Category chosen manually: Movies"
                 }));
         }
 
         [Test]
         public async Task ProcessAsync_AssignCategoryInAutomaticMode_AppliesPlan_Test() {
             (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Automatic, Documentary());
-            Guid movies = TestSettings.Category(harness.Settings, "Фильмы").Id;
+            Guid movies = TestSettings.Category(harness.Settings, "Movies").Id;
 
             await harness.RunCommandAsync(placement, PlacementCommandKind.AssignCategory, movies);
 
@@ -149,11 +150,11 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Имя не подошло под разбор категории «Фильмы»: 2 файла разложено как в раздаче.",
-                    "Категория выбрана вручную: Фильмы",
-                    "Начата раскладка",
-                    "Разложено файлов: 2, пропущено: 0"
+                    "Torrent found",
+                    "Names did not match the pattern of category \"Movies\": 2 file(s) placed as in the torrent.",
+                    "Category chosen manually: Movies",
+                    "Placing started",
+                    "Files placed: 2, skipped: 0"
                 }));
         }
 
@@ -167,7 +168,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.ManualCategoryId, Is.Null);
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Действие «Выбрать категорию» больше недоступно" }));
+                Is.EqualTo(new[] { "Torrent found", "Action \"Choose category\" is no longer available" }));
         }
 
         [Test]
@@ -219,7 +220,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.UpdatedAt, Is.EqualTo(harness.Time.GetUtcNow()));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Раздача пропущена вручную" }));
+                Is.EqualTo(new[] { "Torrent found", "Torrent ignored manually" }));
             Assert.That(harness.Placements.SaveCount, Is.EqualTo(1));
         }
 
@@ -233,7 +234,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.RolledBack));
             Assert.That(placement.Files.Single().State, Is.EqualTo(PlacementFileState.RolledBack));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
-            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Откат выполнен"));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Rolled back"));
         }
 
         [Test]
@@ -244,11 +245,11 @@ namespace Stowage.Core.Tests.Processing {
 
             await harness.RunCommandAsync(placement, PlacementCommandKind.Rollback);
 
-            string error = $"Источник удалён, откат уничтожил бы единственную копию: {Source}";
+            string error = $"Source is gone, rolling back would delete the only copy: {Source}";
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(placement.Error, Is.EqualTo(error));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", Source))));
             Assert.That(harness.FileSystem.FileExists(Destination), Is.True);
-            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo($"Откат не выполнен: {error}"));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo($"Rollback failed: {error}"));
             Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Error));
         }
     }

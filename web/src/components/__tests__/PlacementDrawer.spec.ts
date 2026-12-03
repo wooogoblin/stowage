@@ -6,6 +6,7 @@ import { placementsApi } from "@/api/placements";
 import type { PlacementDetailDto } from "@/api/types";
 import { usePlacementsStore } from "@/stores/placements";
 import PlacementDrawer from "../PlacementDrawer.vue";
+import { withI18n } from "@/test/i18n";
 
 vi.mock("quasar", async original => {
     const actual = await original<typeof import("quasar")>();
@@ -31,7 +32,11 @@ const andor: PlacementDetailDto = {
     status: "Done",
     categoryId: "0b1e0b8f-6a52-4d4f-9d7e-2c1b1d7a5c01",
     categoryName: "Сериалы",
-    reason: "Правило «Метка series»",
+    reason: {
+        code: "ruleMatched",
+        args: { rule: "Метка series" },
+        message: 'Rule "Метка series"',
+    },
     error: null,
     destinationRoot: "VIDEO/Series/Andor/Season 02",
     fileCount: 2,
@@ -78,7 +83,7 @@ const api = vi.mocked(placementsApi);
 function mountDrawer(detail: PlacementDetailDto) {
     const store = usePlacementsStore();
     store.detail = detail;
-    return mount(PlacementDrawer, { global: { plugins: [Quasar] } });
+    return mount(PlacementDrawer, { global: { plugins: [Quasar, withI18n()] } });
 }
 
 function button(wrapper: ReturnType<typeof mountDrawer>, label: string) {
@@ -142,7 +147,14 @@ describe("PlacementDrawer", () => {
         const wrapper = mountDrawer({
             ...andor,
             status: "Failed",
-            error: "Путь уже занят: VIDEO/Movies/Dune Part Two/Dune.Part.Two.2024.2160p.UHD.BluRay.mkv",
+            error: {
+                code: "destinationBusy",
+                args: {
+                    path: "VIDEO/Movies/Dune Part Two/Dune.Part.Two.2024.2160p.UHD.BluRay.mkv",
+                },
+                message:
+                    "Path is already taken: VIDEO/Movies/Dune Part Two/Dune.Part.Two.2024.2160p.UHD.BluRay.mkv",
+            },
             availableActions: ["Retry"],
         });
         await button(wrapper, "Повторить").trigger("click");

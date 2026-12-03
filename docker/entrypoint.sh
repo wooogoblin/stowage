@@ -15,7 +15,7 @@ is_number() {
 }
 
 if ! is_number "${PUID:-}" || ! is_number "${PGID:-}"; then
-    echo "Укажите PUID и PGID — числовые uid и gid пользователя, от имени которого Stowage создаёт файлы (как у Transmission)." >&2
+    echo "Set PUID and PGID: the numeric uid and gid of the user Stowage creates files as (the same as Transmission)." >&2
     exit 1
 fi
 

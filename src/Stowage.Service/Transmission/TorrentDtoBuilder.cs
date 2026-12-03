@@ -7,20 +7,20 @@ namespace Stowage.Service.Transmission {
             long doneDate = element.GetProperty(names.DoneDate).GetInt64();
             TorrentStatus status = (TorrentStatus)element.GetProperty(names.Status).GetInt32();
             if(!Enum.IsDefined(status)) {
-                throw new FormatException($"Неизвестный статус {status:D}");
+                throw new FormatException($"Unknown status {status:D}");
             }
 
             JsonElement files = element.GetProperty(names.Files);
             JsonElement stats = element.GetProperty(names.FileStats);
             if(files.GetArrayLength() != stats.GetArrayLength()) {
-                throw new FormatException("Число файлов и их состояний не совпадает");
+                throw new FormatException("File and file stat counts differ");
             }
 
             List<TorrentFileDto> fileList = [];
             for(int index = 0; index < files.GetArrayLength(); index++) {
                 JsonElement file = files[index];
                 fileList.Add(new TorrentFileDto(
-                    file.GetProperty("name").GetString() ?? throw new FormatException("Пустое имя файла"),
+                    file.GetProperty("name").GetString() ?? throw new FormatException("Empty file name"),
                     file.GetProperty("length").GetInt64(),
                     file.GetProperty(names.BytesCompleted).GetInt64(),
                     stats[index].GetProperty("wanted").GetBoolean()));
@@ -28,9 +28,9 @@ namespace Stowage.Service.Transmission {
 
             return new TorrentDto(
                 element.GetProperty(names.Id).GetInt32(),
-                element.GetProperty(names.HashString).GetString() ?? throw new FormatException("Пустой хеш"),
-                element.GetProperty(names.Name).GetString() ?? throw new FormatException("Пустое имя"),
-                element.GetProperty(names.DownloadDir).GetString() ?? throw new FormatException("Пустой каталог"),
+                element.GetProperty(names.HashString).GetString() ?? throw new FormatException("Empty hash"),
+                element.GetProperty(names.Name).GetString() ?? throw new FormatException("Empty name"),
+                element.GetProperty(names.DownloadDir).GetString() ?? throw new FormatException("Empty download folder"),
                 status,
                 element.GetProperty(names.PercentDone).GetDouble(),
                 element.GetProperty(names.MetadataPercentComplete).GetDouble(),

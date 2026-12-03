@@ -1,10 +1,11 @@
 using Stowage.Core.Journal;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Tests.Fakes {
     public class InMemoryJournalRepository : IJournalRepository {
         public List<JournalEntry> Entries { get; } = [];
 
-        public IReadOnlyList<string> Messages => Entries.Select(e => e.Message).ToList();
+        public IReadOnlyList<string> Messages => Entries.Select(e => EnglishTexts.Format(e.Message)).ToList();
 
         public Task AddAsync(JournalEntry entry, CancellationToken cancellationToken) {
             Entries.Add(entry);
@@ -22,8 +23,7 @@ namespace Stowage.Core.Tests.Fakes {
             }
 
             if(!string.IsNullOrEmpty(filter.Search)) {
-                query = query.Where(e => e.Message.Contains(filter.Search, StringComparison.OrdinalIgnoreCase)
-                    || e.TorrentName.Contains(filter.Search, StringComparison.OrdinalIgnoreCase));
+                query = query.Where(e => JournalSearch.Matches(e, filter.Search, filter.Codes ?? []));
             }
 
             return Task.FromResult<IReadOnlyList<JournalEntry>>(

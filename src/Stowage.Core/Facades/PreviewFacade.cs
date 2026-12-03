@@ -3,6 +3,7 @@ using Stowage.Core.Facades.Models;
 using Stowage.Core.Placements;
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 using Stowage.Core.Validation;
 
@@ -14,10 +15,6 @@ namespace Stowage.Core.Facades {
         TorrentClassifier classifier,
         PlacementPlanner planner) {
         const long HypotheticalFileLength = 1024L * 1024L * 1024L;
-        const string TorrentGoneText = "Раздачи больше нет в Transmission";
-        const string PlacementNotFoundText = "Раскладка не найдена";
-        const string CategoryNotFoundText = "Категория не найдена";
-        const string NothingToPreviewText = "Выберите раздачу или введите имя файла";
 
         public async Task<PreviewResultDto> PreviewAsync(PreviewRequest request, CancellationToken cancellationToken) {
             StowageSettings saved = await settingsRepository.GetAsync(cancellationToken);
@@ -28,22 +25,22 @@ namespace Stowage.Core.Facades {
 
             Guid? categoryId = request.CategoryId;
             if(categoryId != null && settings.Categories.All(c => c.Id != categoryId)) {
-                throw new StowageValidationException([new ValidationError("categoryId", CategoryNotFoundText)]);
+                throw new StowageValidationException([new ValidationError("categoryId", new LocalizedText(TextCodes.CategoryNotFound))]);
             }
 
             TorrentDto torrent;
             if(request.PlacementId != null) {
                 Placement placement = await placementRepository.FindAsync(request.PlacementId.Value, cancellationToken)
-                    ?? throw new StowageValidationException([new ValidationError("placementId", PlacementNotFoundText)]);
+                    ?? throw new StowageValidationException([new ValidationError("placementId", new LocalizedText(TextCodes.PlacementNotFound))]);
                 IReadOnlyList<TorrentDto> torrents =
                     (await transmissionClient.GetTorrentsAsync(saved.Transmission, cancellationToken)).Torrents;
                 torrent = torrents.FirstOrDefault(t => t.Hash == placement.TorrentHash && t.AddedAt == placement.TorrentAddedAt)
-                    ?? throw new StowageValidationException([new ValidationError("placementId", TorrentGoneText)]);
+                    ?? throw new StowageValidationException([new ValidationError("placementId", new LocalizedText(TextCodes.TorrentGone))]);
                 categoryId ??= placement.ManualCategoryId;
             } else if(!string.IsNullOrWhiteSpace(request.FileName)) {
                 torrent = BuildHypotheticalTorrent(request.FileName, settings);
             } else {
-                throw new StowageValidationException([new ValidationError("fileName", NothingToPreviewText)]);
+                throw new StowageValidationException([new ValidationError("fileName", new LocalizedText(TextCodes.NothingToPreview))]);
             }
 
             return ToPreview(planner.Plan(torrent, categoryId, settings));

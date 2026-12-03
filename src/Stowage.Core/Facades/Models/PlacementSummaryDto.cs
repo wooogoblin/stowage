@@ -1,4 +1,5 @@
 using Stowage.Core.Placements;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Facades.Models {
     public record PlacementSummaryDto(
@@ -7,8 +8,8 @@ namespace Stowage.Core.Facades.Models {
         PlacementStatus Status,
         Guid? CategoryId,
         string? CategoryName,
-        string Reason,
-        string? Error,
+        LocalizedText Reason,
+        LocalizedText? Error,
         string DestinationRoot,
         int FileCount,
         long TotalBytes,

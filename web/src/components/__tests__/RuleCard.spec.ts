@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
 import type { ClassificationRule } from "@/api/types";
 import RuleCard from "../RuleCard.vue";
+import { withI18n } from "@/test/i18n";
 
 function rule(enabled: boolean): ClassificationRule {
     return {
@@ -22,7 +23,7 @@ function rule(enabled: boolean): ClassificationRule {
 function mountCard(enabled: boolean, isFirst = true, isLast = true) {
     return mount(RuleCard, {
         props: { rule: rule(enabled), categories: [], isFirst, isLast },
-        global: { plugins: [Quasar] },
+        global: { plugins: [Quasar, withI18n()] },
     });
 }
 

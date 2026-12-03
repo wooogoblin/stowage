@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Service.Transmission {
@@ -25,7 +27,7 @@ namespace Stowage.Service.Transmission {
                     if(payload.ValueKind != JsonValueKind.Object
                         || !payload.TryGetProperty("torrents", out JsonElement torrents)
                         || torrents.ValueKind != JsonValueKind.Array) {
-                        throw new TransmissionException(TransmissionTexts.InvalidResponse, null);
+                        throw new TransmissionException(new LocalizedText(TextCodes.TransmissionInvalidResponse), null);
                     }
 
                     return ReadTorrents(torrents, dialect.Fields);
@@ -55,7 +57,7 @@ namespace Stowage.Service.Transmission {
                     if(payload.ValueKind != JsonValueKind.Object
                         || !payload.TryGetProperty("version", out JsonElement version)
                         || version.ValueKind != JsonValueKind.String) {
-                        throw new TransmissionException(TransmissionTexts.InvalidResponse, null);
+                        throw new TransmissionException(new LocalizedText(TextCodes.TransmissionInvalidResponse), null);
                     }
 
                     return version.GetString()!;
@@ -68,7 +70,7 @@ namespace Stowage.Service.Transmission {
             Func<ITransmissionRpcDialect, Task<T>> operation,
             CancellationToken cancellationToken) {
             if(connection.Url.Length == 0) {
-                throw new TransmissionException(TransmissionTexts.UrlNotSetText, null);
+                throw new TransmissionException(new LocalizedText(TextCodes.TransmissionUrlNotSet), null);
             }
 
             state.SwitchTo(connection);
@@ -110,9 +112,9 @@ namespace Stowage.Service.Transmission {
                 try {
                     response = await httpClient.SendAsync(request, cancellationToken);
                 } catch(HttpRequestException ex) {
-                    throw new TransmissionException(string.Format(TransmissionTexts.UnavailableFormat, ex.Message), ex);
+                    throw new TransmissionException(new LocalizedText(TextCodes.TransmissionUnavailable, ("error", ex.Message)), ex);
                 } catch(TaskCanceledException ex) when(!cancellationToken.IsCancellationRequested) {
-                    throw new TransmissionException(string.Format(TransmissionTexts.UnavailableFormat, ex.Message), ex);
+                    throw new TransmissionException(new LocalizedText(TextCodes.TransmissionUnavailable, ("error", ex.Message)), ex);
                 }
 
                 if(response.StatusCode != HttpStatusCode.Conflict) {
@@ -124,7 +126,7 @@ namespace Stowage.Service.Transmission {
                     : null;
                 response.Dispose();
                 if(sessionId == null || attempt >= MaxSessionRetries) {
-                    throw new TransmissionException(TransmissionTexts.SessionRejectedText, null);
+                    throw new TransmissionException(new LocalizedText(TextCodes.TransmissionSessionRejected), null);
                 }
 
                 state.SessionId = sessionId;
@@ -159,17 +161,19 @@ namespace Stowage.Service.Transmission {
                 using JsonDocument document = JsonDocument.Parse(content);
                 return document.RootElement.Clone();
             } catch(JsonException ex) {
-                throw new TransmissionException(TransmissionTexts.InvalidResponse, ex);
+                throw new TransmissionException(new LocalizedText(TextCodes.TransmissionInvalidResponse), ex);
             } catch(HttpRequestException ex) {
-                throw new TransmissionException(string.Format(TransmissionTexts.UnavailableFormat, ex.Message), ex);
+                throw new TransmissionException(new LocalizedText(TextCodes.TransmissionUnavailable, ("error", ex.Message)), ex);
             }
         }
 
-        static string StatusText(HttpStatusCode statusCode) {
+        static LocalizedText StatusText(HttpStatusCode statusCode) {
             return statusCode switch {
-                HttpStatusCode.Unauthorized => TransmissionTexts.UnauthorizedText,
-                HttpStatusCode.Forbidden => TransmissionTexts.ForbiddenText,
-                _ => string.Format(TransmissionTexts.HttpStatusFormat, (int)statusCode)
+                HttpStatusCode.Unauthorized => new LocalizedText(TextCodes.TransmissionUnauthorized),
+                HttpStatusCode.Forbidden => new LocalizedText(TextCodes.TransmissionForbidden),
+                _ => new LocalizedText(
+                    TextCodes.TransmissionHttpStatus,
+                    ("status", ((int)statusCode).ToString(CultureInfo.InvariantCulture)))
             };
         }
 
@@ -183,7 +187,7 @@ namespace Stowage.Service.Transmission {
                     or ArgumentException) {
                     int id = ReadId(element, names);
                     unreadable.Add(id);
-                    logger.LogWarning(ex, "Запись раздачи {TorrentId} пропущена: {Error}", id, ex.Message);
+                    logger.LogWarning(ex, "Torrent entry {TorrentId} skipped: {Error}", id, ex.Message);
                 }
             }
 
@@ -198,7 +202,7 @@ namespace Stowage.Service.Transmission {
                 return value;
             }
 
-            throw new TransmissionException(TransmissionTexts.InvalidResponse, null);
+            throw new TransmissionException(new LocalizedText(TextCodes.TransmissionInvalidResponse), null);
         }
     }
 }

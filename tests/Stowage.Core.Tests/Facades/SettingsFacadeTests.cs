@@ -4,6 +4,7 @@ using Stowage.Core.Facades;
 using Stowage.Core.Processing;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 using Stowage.Core.Validation;
 
 namespace Stowage.Core.Tests.Facades {
@@ -128,8 +129,8 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(
                 exception!.Errors,
                 Is.EqualTo(new[] {
-                    new ValidationError("pollIntervalSeconds", "Интервал опроса должен быть от 10 до 3600 секунд."),
-                    new ValidationError("retentionDays", "Срок хранения должен быть от 1 до 3650 дней.")
+                    new ValidationError("pollIntervalSeconds", new LocalizedText(TextCodes.PollIntervalRange)),
+                    new ValidationError("retentionDays", new LocalizedText(TextCodes.RetentionRange))
                 }));
             Assert.That(repository.Current.Revision, Is.EqualTo(0));
             Assert.That(repository.Current.PollIntervalSeconds, Is.EqualTo(60));
@@ -219,7 +220,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(exception!.Errors, Has.Count.EqualTo(1));
             Assert.That(exception.Errors[0].Field, Is.EqualTo(""));
-            Assert.That(exception.Errors[0].Message, Does.StartWith("Файл не является настройками Stowage: "));
+            Assert.That(exception.Errors[0].Text.Code, Is.EqualTo(TextCodes.NotSettingsFile));
             Assert.That(repository.Current.Revision, Is.EqualTo(0));
         }
 
@@ -230,7 +231,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(exception!.Errors, Has.Count.EqualTo(1));
             Assert.That(exception.Errors[0].Field, Is.EqualTo(""));
-            Assert.That(exception.Errors[0].Message, Does.StartWith("Файл не является настройками Stowage: "));
+            Assert.That(exception.Errors[0].Text.Code, Is.EqualTo(TextCodes.NotSettingsFile));
         }
 
         [Test]
@@ -240,7 +241,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(
                 exception!.Errors,
-                Is.EqualTo(new[] { new ValidationError("", "Файл не является настройками Stowage: документ пуст") }));
+                Is.EqualTo(new[] { new ValidationError("", new LocalizedText(TextCodes.SettingsFileEmpty)) }));
         }
 
         [Test]
@@ -253,7 +254,7 @@ namespace Stowage.Core.Tests.Facades {
 
             Assert.That(
                 exception!.Errors,
-                Is.EqualTo(new[] { new ValidationError("pollIntervalSeconds", "Интервал опроса должен быть от 10 до 3600 секунд.") }));
+                Is.EqualTo(new[] { new ValidationError("pollIntervalSeconds", new LocalizedText(TextCodes.PollIntervalRange)) }));
             Assert.That(repository.Current.Revision, Is.EqualTo(0));
         }
 

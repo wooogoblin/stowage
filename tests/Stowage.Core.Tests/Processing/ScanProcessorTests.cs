@@ -3,6 +3,7 @@ using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Tests.Processing {
@@ -12,6 +13,13 @@ namespace Stowage.Core.Tests.Processing {
         const string Source = "VIDEO/Downloads/Severance.S02E03.1080p.WEB-DL.mkv";
         const string Destination = "VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv";
         const long Length = 2 * TorrentBuilder.GiB;
+        const string InternalErrorText = "Internal error: InvalidOperationException: CreateDirectory failed";
+
+        static readonly LocalizedText TransmissionDown = new(TextCodes.TransmissionUnavailable, ("error", "Connection refused"));
+        static readonly LocalizedText InternalError = new(
+            TextCodes.InternalError,
+            ("type", "InvalidOperationException"),
+            ("error", "CreateDirectory failed"));
 
         static TorrentDto Episode() {
             return TorrentBuilder.Create(EpisodeName).WithFile(EpisodeName, Length).Build();
@@ -63,13 +71,13 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             harness.Transmission
                 .Setup(t => t.GetTorrentsAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission не отвечает", null));
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
             harness.Queue.Enqueue(new PlacementCommand(Guid.NewGuid(), PlacementCommandKind.Approve, null));
 
             await RunAsync(harness);
 
             Assert.That(harness.State.TransmissionConnected, Is.False);
-            Assert.That(harness.State.TransmissionError, Is.EqualTo("Transmission не отвечает"));
+            Assert.That(harness.State.TransmissionError, Is.EqualTo(TransmissionDown));
             Assert.That(harness.State.TransmissionVersion, Is.Null);
             Assert.That(harness.State.LastScanAt, Is.Null);
             Assert.That(harness.Placements.Items, Is.Empty);
@@ -80,7 +88,7 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             harness.Transmission
                 .Setup(t => t.GetTorrentsAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission не отвечает", null));
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
             Guid placementId = Guid.NewGuid();
             harness.Queue.Enqueue(new PlacementCommand(placementId, PlacementCommandKind.Approve, null));
 
@@ -92,7 +100,7 @@ namespace Stowage.Core.Tests.Processing {
         [Test]
         public async Task RunAsync_TransmissionRecovers_ClearsErrorAndStoresVersionAndScanTime_Test() {
             ProcessingHarness harness = new(ProcessingMode.DryRun);
-            harness.State.TransmissionError = "Transmission не отвечает";
+            harness.State.TransmissionError = TransmissionDown;
             harness.State.TransmissionConnected = false;
 
             await RunAsync(harness);
@@ -137,7 +145,7 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(ProcessingMode.DryRun);
             harness.Transmission
                 .Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("нет версии", null));
+                .ThrowsAsync(new TransmissionException(new LocalizedText(TextCodes.TransmissionInvalidResponse), null));
             harness.AddTorrent(Episode());
 
             await RunAsync(harness);
@@ -163,7 +171,7 @@ namespace Stowage.Core.Tests.Processing {
 
             Assert.That(harness.Placements.Items.Select(p => (p.TorrentName, p.Status)), Is.EqualTo(new[] { (EpisodeName, PlacementStatus.Planned) }));
             Assert.That(harness.FileSystem.Calls, Is.Empty);
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found" }));
         }
 
         [Test]
@@ -190,25 +198,24 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             harness.AddTorrent(Episode());
             harness.AddTorrent(Andor());
-            harness.FileSystem.FailOn("CreateDirectory", "VIDEO/Series/Severance/Season 02", new InvalidOperationException("Сбой CreateDirectory"));
+            harness.FileSystem.FailOn("CreateDirectory", "VIDEO/Series/Severance/Season 02", new InvalidOperationException("CreateDirectory failed"));
 
             Assert.DoesNotThrowAsync(() => RunAsync(harness));
 
-            string error = "Внутренняя ошибка: InvalidOperationException: Сбой CreateDirectory";
             Placement broken = harness.Placements.Items.Single(p => p.TorrentName == EpisodeName);
             Placement healthy = harness.Placements.Items.Single(p => p.TorrentName != EpisodeName);
             Assert.That(broken.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(broken.Error, Is.EqualTo(error));
+            Assert.That(broken.Error, Is.EqualTo(InternalError));
             Assert.That(healthy.Status, Is.EqualTo(PlacementStatus.Done));
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Начата раскладка",
-                    error,
-                    "Найдена раздача",
-                    "Начата раскладка",
-                    "Разложено файлов: 1, пропущено: 0"
+                    "Torrent found",
+                    "Placing started",
+                    InternalErrorText,
+                    "Torrent found",
+                    "Placing started",
+                    "Files placed: 1, skipped: 0"
                 }));
             Assert.That(harness.Journal.Entries[2].Level, Is.EqualTo(JournalLevel.Error));
             Assert.That(harness.Journal.Entries[2].PlacementId, Is.EqualTo(broken.Id));
@@ -229,7 +236,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(harness.Queue.FindQueued(placement.Id), Is.Null);
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Начата раскладка", "Разложено файлов: 1, пропущено: 0" }));
+                Is.EqualTo(new[] { "Torrent found", "Placing started", "Files placed: 1, skipped: 0" }));
         }
 
         [Test]
@@ -239,14 +246,13 @@ namespace Stowage.Core.Tests.Processing {
             await RunAsync(harness);
             Placement placement = harness.Placements.Items.Single();
             harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null));
-            harness.FileSystem.FailOn("CreateDirectory", "VIDEO/Series/Severance/Season 02", new InvalidOperationException("Сбой CreateDirectory"));
+            harness.FileSystem.FailOn("CreateDirectory", "VIDEO/Series/Severance/Season 02", new InvalidOperationException("CreateDirectory failed"));
 
             Assert.DoesNotThrowAsync(() => RunAsync(harness));
 
-            string error = "Внутренняя ошибка: InvalidOperationException: Сбой CreateDirectory";
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(placement.Error, Is.EqualTo(error));
-            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo(error));
+            Assert.That(placement.Error, Is.EqualTo(InternalError));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo(InternalErrorText));
             Assert.That(harness.State.LastScanAt, Is.EqualTo(harness.Time.GetUtcNow()));
         }
 
@@ -254,7 +260,7 @@ namespace Stowage.Core.Tests.Processing {
         public void RunAsync_CancellationDuringProcessing_PropagatesAndKeepsStatus_Test() {
             StowageSettings settings = TestSettings.WithCategory(
                 TestSettings.Create(ProcessingMode.Automatic),
-                "Сериалы",
+                "TV Shows",
                 c => c with { Cleanup = new CleanupPolicy(CleanupKind.Immediately, null, null) });
             ProcessingHarness harness = new(settings);
             harness.Transmission
@@ -293,7 +299,7 @@ namespace Stowage.Core.Tests.Processing {
             await RunAsync(harness);
 
             Assert.That(harness.Placements.Items, Is.Empty);
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Раздача исчезла из Transmission до раскладки" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent disappeared from Transmission before placing" }));
             Assert.That(harness.Journal.Entries.Single().Level, Is.EqualTo(JournalLevel.Info));
             Assert.That(harness.Journal.Entries.Single().PlacementId, Is.Null);
             Assert.That(harness.Journal.Entries.Single().TorrentName, Is.EqualTo(EpisodeName));
@@ -308,10 +314,10 @@ namespace Stowage.Core.Tests.Processing {
             await RunAsync(harness);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(placement.Error, Is.EqualTo("Раздача удалена из Transmission во время обработки"));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.RemovedWhileProcessing)));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Раскладка остановлена: Раздача удалена из Transmission во время обработки" }));
+                Is.EqualTo(new[] { "Placing stopped: Torrent was removed from Transmission while processing" }));
             Assert.That(harness.Journal.Entries.Single().Level, Is.EqualTo(JournalLevel.Error));
         }
 
@@ -319,14 +325,14 @@ namespace Stowage.Core.Tests.Processing {
         public async Task RunAsync_TorrentVanishedWhileCleaningSource_MarksSourceRemoved_Test() {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             Placement placement = AddExisting(harness, PlacementStatus.CleaningSource);
-            placement.Error = "Transmission не отвечает";
+            placement.Error = TransmissionDown;
 
             await RunAsync(harness);
 
             Assert.That(placement.SourceRemoved, Is.True);
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
             Assert.That(placement.Error, Is.Null);
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Источник удалён из Transmission" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent removed from Transmission" }));
             Assert.That(harness.Journal.Entries.Single().Level, Is.EqualTo(JournalLevel.Info));
             Assert.That(harness.Journal.Entries.Single().PlacementId, Is.EqualTo(placement.Id));
         }
@@ -370,7 +376,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { $"Раздача удалена из Transmission, исходные файлы остались: {Source}" }));
+                Is.EqualTo(new[] { $"Torrent removed from Transmission, source files remain: {Source}" }));
             Assert.That(harness.Journal.Entries.Single().Level, Is.EqualTo(JournalLevel.Warning));
         }
 
@@ -403,10 +409,10 @@ namespace Stowage.Core.Tests.Processing {
             oldButPresent.TorrentAddedAt = present.AddedAt;
             harness.AddTorrent(present);
             await harness.Journal.AddAsync(
-                new JournalEntry(Guid.NewGuid(), now.AddDays(-91), JournalLevel.Info, null, EpisodeName, "Найдена раздача"),
+                new JournalEntry(Guid.NewGuid(), now.AddDays(-91), JournalLevel.Info, null, EpisodeName, new LocalizedText(TextCodes.TorrentFound)),
                 CancellationToken.None);
             await harness.Journal.AddAsync(
-                new JournalEntry(Guid.NewGuid(), now.AddDays(-5), JournalLevel.Info, null, EpisodeName, "Откат выполнен"),
+                new JournalEntry(Guid.NewGuid(), now.AddDays(-5), JournalLevel.Info, null, EpisodeName, new LocalizedText(TextCodes.RollbackDone)),
                 CancellationToken.None);
 
             await RunAsync(harness);
@@ -414,7 +420,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(harness.Placements.Items, Does.Not.Contain(oldVanished));
             Assert.That(harness.Placements.Items, Does.Contain(recentVanished));
             Assert.That(harness.Placements.Items, Does.Contain(oldButPresent));
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Откат выполнен" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Rolled back" }));
         }
     }
 }

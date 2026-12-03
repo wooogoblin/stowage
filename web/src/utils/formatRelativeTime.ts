@@ -1,4 +1,4 @@
-const formatter = new Intl.RelativeTimeFormat("ru", { style: "short", numeric: "always" });
+import { currentLocale, i18n } from "@/i18n";
 
 const steps: { unit: Intl.RelativeTimeFormatUnit; seconds: number }[] = [
     { unit: "day", seconds: 86400 },
@@ -13,8 +13,12 @@ export function formatRelativeTime(value: string | null, now: Date = new Date())
     const diffSeconds = Math.round((new Date(value).getTime() - now.getTime()) / 1000);
     const abs = Math.abs(diffSeconds);
     if (abs < 45) {
-        return "только что";
+        return i18n.global.t("common.justNow");
     }
+    const formatter = new Intl.RelativeTimeFormat(currentLocale(), {
+        style: "short",
+        numeric: "always",
+    });
     for (const step of steps) {
         if (abs >= step.seconds) {
             return formatter
@@ -22,5 +26,5 @@ export function formatRelativeTime(value: string | null, now: Date = new Date())
                 .replace(".", "");
         }
     }
-    return "только что";
+    return i18n.global.t("common.justNow");
 }

@@ -1,6 +1,7 @@
 using Stowage.Core.Placements;
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 
 namespace Stowage.Service.Tests.Support {
     public static class PlacementFactory {
@@ -17,7 +18,7 @@ namespace Stowage.Service.Tests.Support {
                 TorrentName = name,
                 Status = status,
                 CategoryId = Guid.Parse("2cb9e854-07db-4a67-9a51-590cc4cbef8b"),
-                Reason = "Правило «Сериал по номеру сезона»",
+                Reason = new LocalizedText(TextCodes.RuleMatched, ("rule", "TV episode by season number")),
                 Action = FileAction.Hardlink,
                 DestinationRoot = "VIDEO/Series",
                 CoversAllFiles = true,

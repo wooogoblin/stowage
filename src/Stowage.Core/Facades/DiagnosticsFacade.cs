@@ -1,6 +1,7 @@
 using Stowage.Core.Execution;
 using Stowage.Core.Facades.Models;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 using Stowage.Core.Validation;
 
@@ -49,9 +50,10 @@ namespace Stowage.Core.Facades {
             TransmissionConnection connection,
             CancellationToken cancellationToken) {
             try {
-                return new TransmissionDiagnosticsDto(true, await transmissionClient.GetVersionAsync(connection, cancellationToken));
+                string version = await transmissionClient.GetVersionAsync(connection, cancellationToken);
+                return new TransmissionDiagnosticsDto(true, new LocalizedText(TextCodes.TransmissionVersion, ("version", version)));
             } catch(TransmissionException ex) {
-                return new TransmissionDiagnosticsDto(false, ex.Message);
+                return new TransmissionDiagnosticsDto(false, ex.Text);
             }
         }
     }

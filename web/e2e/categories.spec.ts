@@ -70,9 +70,7 @@ test.describe("категории", () => {
         await categoryItem(page, "Музыка").click();
         await field(page, "Папка в библиотеке").fill("/Music");
         await saveBar(page).getByRole("button", { name: "Сохранить" }).click();
-        await expect(
-            page.getByText("Папка должна быть относительной, без начального «/»")
-        ).toBeVisible();
+        await expect(page.getByText("Путь «/Music» содержит пустой элемент.")).toBeVisible();
         await expect(categoryItem(page, "Музыка").getByLabel("Есть проблема")).toBeVisible();
     });
 
@@ -188,7 +186,7 @@ test.describe("категории", () => {
             await previewByName(page, mismatchedName);
             await expect(page.getByText("Music/Исполнитель – 1984 – Альбом")).toBeVisible();
             await expect(page.locator(".plan-warning")).toHaveText(
-                "Имя не подошло под разбор категории «Музыка»: 1 файл разложено как в раздаче."
+                "Имя не подошло под разбор категории «Музыка»: 1 файл разложен как в раздаче."
             );
         });
 

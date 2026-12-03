@@ -1,14 +1,20 @@
 <template>
     <q-banner v-if="settings.conflict" rounded class="bg-warning text-black q-mb-md">
-        Настройки изменились в другой вкладке. Обновить?
+        {{ t("saveBar.conflict") }}
         <template #action>
-            <q-btn flat label="Обновить" @click="settings.load()" />
+            <q-btn flat :label="t('saveBar.reload')" @click="settings.load()" />
         </template>
     </q-banner>
     <q-slide-transition>
         <div v-show="settings.isDirty" class="save-bar surface q-pa-sm q-mb-md row items-center">
-            <div class="col">Есть несохранённые изменения</div>
-            <q-btn flat no-caps label="Отменить" class="q-mr-sm" @click="settings.reset()" />
+            <div class="col">{{ t("saveBar.unsaved") }}</div>
+            <q-btn
+                flat
+                no-caps
+                :label="t('saveBar.discard')"
+                class="q-mr-sm"
+                @click="settings.reset()"
+            />
             <q-btn
                 unelevated
                 no-caps
@@ -22,19 +28,21 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from "vue-i18n";
 import { useSettingsStore } from "@/stores/settings";
 import { useStatusStore } from "@/stores/status";
 import { notifyError, notifySuccess } from "@/utils/notify";
 
 defineProps<{ label: string }>();
 
+const { t } = useI18n();
 const settings = useSettingsStore();
 const status = useStatusStore();
 
 async function save(): Promise<void> {
     try {
         if (await settings.save()) {
-            notifySuccess("Настройки сохранены");
+            notifySuccess(t("saveBar.saved"));
             await status.refresh();
         }
     } catch (e) {

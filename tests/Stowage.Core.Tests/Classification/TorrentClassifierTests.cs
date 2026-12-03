@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Stowage.Core.Classification;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Tests.Classification {
@@ -43,25 +44,25 @@ namespace Stowage.Core.Tests.Classification {
         public void Classify_NoRules_ReturnsNotClassified_Test() {
             ClassificationResult result = classifier.Classify(Episode().Build(), []);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(null, null, "Ни одно правило не подошло")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(null, null, new LocalizedText(TextCodes.NoRuleMatched))));
         }
 
         [Test]
         public void Classify_LabelMatches_ReturnsRuleCategory_Test() {
             TorrentDto torrent = Episode().WithLabels("tv", "Series").Build();
 
-            ClassificationResult result = classifier.Classify(torrent, [Rule("Метка series", SeriesId, labels: ["series"])]);
+            ClassificationResult result = classifier.Classify(torrent, [Rule("Label series", SeriesId, labels: ["series"])]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(SeriesId, "Метка series", "Правило «Метка series»")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(SeriesId, "Label series", new LocalizedText(TextCodes.RuleMatched, ("rule", "Label series")))));
         }
 
         [Test]
         public void Classify_LabelDoesNotMatch_ReturnsNotClassified_Test() {
             TorrentDto torrent = Episode().WithLabels("tv").Build();
 
-            ClassificationResult result = classifier.Classify(torrent, [Rule("Метка series", SeriesId, labels: ["series"])]);
+            ClassificationResult result = classifier.Classify(torrent, [Rule("Label series", SeriesId, labels: ["series"])]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(null, null, "Ни одно правило не подошло")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(null, null, new LocalizedText(TextCodes.NoRuleMatched))));
         }
 
         [TestCase("tracker.example.org", "example.org", true)]
@@ -84,9 +85,9 @@ namespace Stowage.Core.Tests.Classification {
 
             ClassificationResult result = classifier.Classify(
                 torrent,
-                [Rule("Метка series", SeriesId, labels: ["series"]), Rule("Метка movies", MoviesId, labels: ["movies"])]);
+                [Rule("Label series", SeriesId, labels: ["series"]), Rule("Label movies", MoviesId, labels: ["movies"])]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(SeriesId, "Метка series", "Правило «Метка series»")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(SeriesId, "Label series", new LocalizedText(TextCodes.RuleMatched, ("rule", "Label series")))));
         }
 
         [Test]
@@ -96,18 +97,18 @@ namespace Stowage.Core.Tests.Classification {
             ClassificationResult result = classifier.Classify(
                 torrent,
                 [
-                    Rule("Метка series", SeriesId, enabled: false, labels: ["series"]),
-                    Rule("Метка movies", MoviesId, labels: ["movies"])
+                    Rule("Label series", SeriesId, enabled: false, labels: ["series"]),
+                    Rule("Label movies", MoviesId, labels: ["movies"])
                 ]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Метка movies", "Правило «Метка movies»")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Label movies", new LocalizedText(TextCodes.RuleMatched, ("rule", "Label movies")))));
         }
 
         [Test]
         public void Classify_RuleWithoutConditions_MatchesAnyTorrent_Test() {
             ClassificationResult result = classifier.Classify(Episode().Build(), [Rule("Всё подряд", MoviesId)]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Всё подряд", "Правило «Всё подряд»")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Всё подряд", new LocalizedText(TextCodes.RuleMatched, ("rule", "Всё подряд")))));
         }
 
         [Test]
@@ -158,9 +159,9 @@ namespace Stowage.Core.Tests.Classification {
 
             ClassificationResult result = classifier.Classify(
                 torrent,
-                [Rule("Катастрофа", SeriesId, namePattern: "(a+)+$"), Rule("Метка movies", MoviesId, labels: ["movies"])]);
+                [Rule("Катастрофа", SeriesId, namePattern: "(a+)+$"), Rule("Label movies", MoviesId, labels: ["movies"])]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Метка movies", "Правило «Метка movies»")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Label movies", new LocalizedText(TextCodes.RuleMatched, ("rule", "Label movies")))));
         }
 
         [TestCase(900, 100, true)]
@@ -238,10 +239,10 @@ namespace Stowage.Core.Tests.Classification {
                 torrent,
                 [
                     Rule("Серии из книг", SeriesId, labels: ["series"], extensions: ["pdf"], share: 80),
-                    Rule("Метка series", MoviesId, labels: ["series"])
+                    Rule("Label series", MoviesId, labels: ["series"])
                 ]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Метка series", "Правило «Метка series»")));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Label series", new LocalizedText(TextCodes.RuleMatched, ("rule", "Label series")))));
         }
     }
 }

@@ -3,6 +3,7 @@ import type {
     ClassificationRule,
     JournalEntry,
     JournalLevel,
+    LocalizedTextDto,
     PlacementFileState,
     PlacementStatus,
     PlacementCommandKind,
@@ -11,7 +12,7 @@ import type {
 } from "../src/api/types";
 import { bluRayPattern, episodePattern } from "../src/texts/knownPatterns";
 import { templatePresets } from "../src/texts/templatePresets";
-import { fileForms, plural } from "../src/utils/plural";
+import { text } from "./texts";
 
 const GiB = 1024 ** 3;
 const MiB = 1024 ** 2;
@@ -99,7 +100,7 @@ function rule(
 }
 
 export function createSettings(): StowageSettings {
-    const musicPreset = templatePresets.find(preset => preset.name === "Музыка")!.fields;
+    const musicPreset = templatePresets.find(preset => preset.key === "music")!.fields;
     const categories: Category[] = [
         category(
             seriesId,
@@ -207,8 +208,8 @@ export interface MockPlacement {
     tracker: string;
     status: PlacementStatus;
     categoryId: string | null;
-    reason: string;
-    error: string | null;
+    reason: LocalizedTextDto;
+    error: LocalizedTextDto | null;
     destinationRoot: string;
     files: MockFile[];
     fileState: PlacementFileState;
@@ -219,7 +220,7 @@ export interface MockPlacement {
     manualCategory: boolean;
 }
 
-const ruleReason = (name: string): string => `Правило «${name}»`;
+const ruleReason = (name: string): LocalizedTextDto => text("ruleMatched", { rule: name });
 
 function episodes(base: string, count: number, size: number, seasonLabel: string): MockFile[] {
     return Array.from({ length: count }, (_, i) => ({
@@ -248,8 +249,8 @@ function placement(
         labels: [],
         tracker: "tracker.example.org",
         categoryId: null,
-        reason: "Ни одно правило не подошло",
-        error: part.status === "Unclassified" ? "Ни одно правило не подошло" : null,
+        reason: text("noRuleMatched"),
+        error: part.status === "Unclassified" ? text("noRuleMatched") : null,
         destinationRoot: "",
         fileState: "Pending",
         skippedFiles: [],
@@ -430,7 +431,7 @@ export function createPlacements(): MockPlacement[] {
             fileState: "Staged",
             categoryId: musicId,
             reason: ruleReason("Метка music"),
-            error: "Не удалось создать жёсткую ссылку: папка категории и папка загрузок на разных файловых системах. Выберите для категории действие «Копия».",
+            error: text("crossDevice"),
             destinationRoot: "Music/Black Sabbath - Heaven and Hell (1980) [FLAC]",
         }),
         placement(10, {
@@ -445,7 +446,9 @@ export function createPlacements(): MockPlacement[] {
             status: "Failed",
             categoryId: moviesId,
             reason: ruleReason("Метка movies"),
-            error: "Путь уже занят: VIDEO/Movies/Dune Part Two/Dune.Part.Two.2024.2160p.UHD.BluRay.mkv. Смените политику «Если путь занят» в категории или уберите файл вручную.",
+            error: text("destinationBusy", {
+                path: "VIDEO/Movies/Dune Part Two/Dune.Part.Two.2024.2160p.UHD.BluRay.mkv",
+            }),
             destinationRoot: "VIDEO/Movies/Dune Part Two",
         }),
         placement(11, {
@@ -589,7 +592,7 @@ export function createPlacements(): MockPlacement[] {
             ],
             status: "Ignored",
             categoryId: moviesId,
-            reason: "Пропущено вручную",
+            reason: text("ignoredManually"),
         }),
         placement(21, {
             torrentName: "Tenet.2020.1080p.BluRay.mkv",
@@ -670,7 +673,7 @@ export function createJournal(placements: MockPlacement[]): JournalEntry[] {
     let counter = 0;
     const add = (
         level: JournalLevel,
-        message: string,
+        message: LocalizedTextDto,
         p: MockPlacement | null,
         minutes: number
     ): void => {
@@ -685,34 +688,24 @@ export function createJournal(placements: MockPlacement[]): JournalEntry[] {
         });
     };
     placements.forEach((p, index) => {
-        add("Info", `Раздача обнаружена: ${p.torrentName}`, p, 200 + index * 11);
+        add("Info", text("torrentFound"), p, 200 + index * 11);
         if (p.status === "Unclassified") {
-            add(
-                "Warning",
-                "Ни одно правило не подошло, нужен ручной выбор категории",
-                p,
-                190 + index * 11
-            );
+            add("Warning", text("noRuleMatched"), p, 190 + index * 11);
         } else {
-            add(
-                "Info",
-                `Построен план: ${plural(p.files.length, fileForms)}. ${p.reason}`,
-                p,
-                190 + index * 11
-            );
+            add("Info", text("planUpdated"), p, 190 + index * 11);
         }
         if (p.status === "Done") {
             add(
                 "Info",
-                `Раскладка завершена: ${plural(p.files.length, fileForms)} в ${p.destinationRoot}`,
+                text("applyDone", { installed: String(p.files.length), skipped: "0" }),
                 p,
                 20 + index * 3
             );
         }
         if (p.status === "Failed" && p.error) {
-            add("Error", p.error, p, 15 + index);
+            add("Error", text("applyStopped", {}, { error: p.error }), p, 15 + index);
         }
     });
-    add("Info", "Проверка завершена: новых раздач нет", null, 2);
+    add("Info", text("removalRequested"), null, 2);
     return entries.sort((a, b) => b.time.localeCompare(a.time));
 }

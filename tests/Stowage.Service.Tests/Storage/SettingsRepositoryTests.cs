@@ -70,7 +70,7 @@ namespace Stowage.Service.Tests.Storage {
                 () => repository.SaveAsync(initial with { PollIntervalSeconds = 600 }, CancellationToken.None));
 
             StowageSettings stored = await repository.GetAsync(CancellationToken.None);
-            Assert.That(exception!.Message, Is.EqualTo("Настройки изменились в другой вкладке."));
+            Assert.That(exception!.Message, Is.EqualTo("Settings were changed in another tab."));
             Assert.That(stored.PollIntervalSeconds, Is.EqualTo(30));
             Assert.That(stored.Revision, Is.EqualTo(1));
         }

@@ -1,3 +1,5 @@
+using Stowage.Core.Texts;
+
 namespace Stowage.Core.Facades.Models {
     public record CategoryDiagnosticsDto(
         Guid CategoryId,
@@ -5,5 +7,5 @@ namespace Stowage.Core.Facades.Models {
         bool Exists,
         bool Writable,
         bool HardlinkSupported,
-        string? Message);
+        LocalizedText? Message);
 }

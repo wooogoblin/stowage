@@ -2,17 +2,13 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Planning {
     public static class PathTemplateRenderer {
         public static readonly IReadOnlyList<string> BuiltInTokens = ["name", "title", "season"];
 
         public static readonly Regex TokenMatcher = new(@"\{([A-Za-z][A-Za-z0-9]*)(:00)?\}");
-
-        const string TimeoutMessage = "Разбор имени не уложился в 100 мс";
-        const string MismatchFormat = "Имя «{0}» не подошло под разбор имени категории «{1}»";
-        const string NoValueFormat = "Для «{0}» нет значения токена {{{1}}}";
-        const string NotNumberFormat = "Значение токена {{{0}}} не число: «{1}»";
 
         static readonly TimeSpan RegexTimeout = TimeSpan.FromMilliseconds(100);
 
@@ -25,7 +21,9 @@ namespace Stowage.Core.Planning {
                     Regex regex = new(category.NamePattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase, RegexTimeout);
                     Match match = regex.Match(subject);
                     if(!match.Success) {
-                        return new TemplateRenderResult(null, string.Format(MismatchFormat, subject, category.Name));
+                        return new TemplateRenderResult(
+                            null,
+                            new LocalizedText(TextCodes.NamePatternMismatch, ("name", subject), ("category", category.Name)));
                     }
 
                     foreach(string groupName in regex.GetGroupNames()) {
@@ -35,7 +33,7 @@ namespace Stowage.Core.Planning {
                         }
                     }
                 } catch(RegexMatchTimeoutException) {
-                    return new TemplateRenderResult(null, TimeoutMessage);
+                    return new TemplateRenderResult(null, new LocalizedText(TextCodes.NamePatternTimeout));
                 }
             }
 
@@ -46,12 +44,16 @@ namespace Stowage.Core.Planning {
             foreach(Match token in TokenMatcher.Matches(category.Template)) {
                 string name = token.Groups[1].Value;
                 if(!values.TryGetValue(name, out string? value)) {
-                    return new TemplateRenderResult(null, string.Format(NoValueFormat, subject, name));
+                    return new TemplateRenderResult(
+                        null,
+                        new LocalizedText(TextCodes.TokenNoValue, ("token", "{" + name + "}"), ("name", subject)));
                 }
 
                 if(token.Groups[2].Success) {
                     if(!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out int number)) {
-                        return new TemplateRenderResult(null, string.Format(NotNumberFormat, name, value));
+                        return new TemplateRenderResult(
+                            null,
+                            new LocalizedText(TextCodes.TokenNotNumber, ("token", "{" + name + "}"), ("value", value)));
                     }
 
                     value = number.ToString("00", CultureInfo.InvariantCulture);

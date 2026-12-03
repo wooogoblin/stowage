@@ -29,10 +29,10 @@ namespace Stowage.Service.Storage {
                 return await query.Take(filter.Limit).ToListAsync(cancellationToken);
             }
 
+            IReadOnlyCollection<string> codes = filter.Codes ?? [];
             List<JournalEntry> entries = [];
             await foreach(JournalEntry entry in query.AsAsyncEnumerable().WithCancellation(cancellationToken)) {
-                if(entry.Message.Contains(filter.Search, StringComparison.OrdinalIgnoreCase)
-                    || entry.TorrentName.Contains(filter.Search, StringComparison.OrdinalIgnoreCase)) {
+                if(JournalSearch.Matches(entry, filter.Search, codes)) {
                     entries.Add(entry);
                     if(entries.Count == filter.Limit) {
                         break;

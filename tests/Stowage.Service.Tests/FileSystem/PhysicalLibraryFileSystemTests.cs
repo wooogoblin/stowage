@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Microsoft.Extensions.Options;
 using Stowage.Core.Execution;
 using Stowage.Core.Placements;
+using Stowage.Core.Texts;
 using Stowage.Service.Configuration;
 using Stowage.Service.FileSystem;
 using Stowage.Service.Tests.Support;
@@ -55,7 +56,7 @@ namespace Stowage.Service.Tests.FileSystem {
             IOException? exception = Assert.Throws<IOException>(
                 () => fileSystem.CreateHardLink(SourceFile, "VIDEO/Series/E03.mkv"));
 
-            Assert.That(exception!.Message, Does.StartWith("Файл уже существует:"));
+            Assert.That(exception!.Message, Does.StartWith("File already exists:"));
             Assert.That(File.ReadAllText(FullPath("VIDEO/Series/E03.mkv")), Is.EqualTo("other"));
         }
 
@@ -116,7 +117,7 @@ namespace Stowage.Service.Tests.FileSystem {
 
             PlacementException? exception = Assert.Throws<PlacementException>(() => fileSystem.GetFingerprint("VIDEO/Series"));
 
-            Assert.That(exception!.Message, Is.EqualTo("Ожидался обычный файл: VIDEO/Series"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.NotRegularFile, ("path", "VIDEO/Series"))));
         }
 
         [Test]
@@ -124,7 +125,7 @@ namespace Stowage.Service.Tests.FileSystem {
             LibraryPathException? exception = Assert.Throws<LibraryPathException>(
                 () => fileSystem.GetFingerprint("VIDEO/../../outside.txt"));
 
-            Assert.That(exception!.Message, Is.EqualTo("Путь «VIDEO/../../outside.txt» содержит элемент «..»."));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.PathDotSegment, ("path", "VIDEO/../../outside.txt"), ("segment", ".."))));
         }
 
         [Test]
@@ -136,8 +137,8 @@ namespace Stowage.Service.Tests.FileSystem {
                 () => fileSystem.GetFingerprint("VIDEO/Downloads/linked/inner/Severance.S02E03.mkv"));
 
             Assert.That(
-                exception!.Message,
-                Is.EqualTo("Путь содержит символическую ссылку: VIDEO/Downloads/linked/inner/Severance.S02E03.mkv"));
+                exception!.Text,
+                Is.EqualTo(new LocalizedText(TextCodes.SymbolicLink, ("path", "VIDEO/Downloads/linked/inner/Severance.S02E03.mkv"))));
         }
 
         [Test]
@@ -148,7 +149,7 @@ namespace Stowage.Service.Tests.FileSystem {
             try {
                 File.CreateSymbolicLink(link, FullPath("VIDEO/Real/Severance.S02E03.mkv"));
             } catch(Exception ex) when(ex is UnauthorizedAccessException or IOException) {
-                Assert.Ignore("Нет прав на создание симлинков");
+                Assert.Ignore("No permission to create symbolic links");
             }
 
             Assert.Throws<LibraryPathException>(() => fileSystem.GetFingerprint("VIDEO/Downloads/Severance.S02E03.mkv"));
@@ -251,7 +252,7 @@ namespace Stowage.Service.Tests.FileSystem {
         public void CreateHardLinkNative_Linux_OtherFileSystem_ThrowsCrossDeviceMessage_Test() {
             const string sharedMemory = "/dev/shm";
             if(!Directory.Exists(sharedMemory)) {
-                Assert.Ignore("Нет /dev/shm для проверки другой файловой системы");
+                Assert.Ignore("No /dev/shm to check another file system");
             }
 
             string source = directory.Combine("source.bin");
@@ -266,12 +267,10 @@ namespace Stowage.Service.Tests.FileSystem {
                 }
 
                 if(exception == null) {
-                    Assert.Ignore("Временный каталог и /dev/shm на одной файловой системе");
+                    Assert.Ignore("Temp folder and /dev/shm are on the same file system");
                 }
 
-                Assert.That(
-                    exception!.Message,
-                    Is.EqualTo("Источник и назначение на разных файловых системах. Выберите в категории «Копия» или смонтируйте их в одну ФС."));
+                Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.CrossDevice)));
             } finally {
                 File.Delete(destination);
             }
@@ -296,7 +295,7 @@ namespace Stowage.Service.Tests.FileSystem {
 
             LibraryProbeResult result = fileSystem.Probe("VIDEO/Downloads", "VIDEO/Series");
 
-            Assert.That(result, Is.EqualTo(new LibraryProbeResult(true, false, false, false, "Папка назначения не найдена: VIDEO/Series")));
+            Assert.That(result, Is.EqualTo(new LibraryProbeResult(true, false, false, false, new LocalizedText(TextCodes.DestinationDirNotFound, ("path", "VIDEO/Series")))));
         }
 
         [Test]
@@ -305,7 +304,7 @@ namespace Stowage.Service.Tests.FileSystem {
 
             LibraryProbeResult result = fileSystem.Probe("VIDEO/Downloads", "VIDEO/Series");
 
-            Assert.That(result, Is.EqualTo(new LibraryProbeResult(false, true, false, false, "Папка загрузок не найдена: VIDEO/Downloads")));
+            Assert.That(result, Is.EqualTo(new LibraryProbeResult(false, true, false, false, new LocalizedText(TextCodes.DownloadDirNotFound, ("path", "VIDEO/Downloads")))));
         }
 
         [Test]
@@ -317,7 +316,7 @@ namespace Stowage.Service.Tests.FileSystem {
 
             Assert.That(
                 result,
-                Is.EqualTo(new LibraryProbeResult(true, true, true, false, "В папке загрузок нет файлов, проверить хардлинк нельзя.")));
+                Is.EqualTo(new LibraryProbeResult(true, true, true, false, new LocalizedText(TextCodes.NoFilesForHardlinkCheck))));
         }
 
         string FullPath(string relative) {
@@ -339,7 +338,7 @@ namespace Stowage.Service.Tests.FileSystem {
             try {
                 Directory.CreateSymbolicLink(link, target);
             } catch(Exception ex) when(ex is UnauthorizedAccessException or IOException) {
-                Assert.Ignore("Нет прав на создание симлинков");
+                Assert.Ignore("No permission to create symbolic links");
             }
         }
     }

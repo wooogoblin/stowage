@@ -1,11 +1,12 @@
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Tests.Planning {
     [TestFixture]
     public class PathTemplateRendererTests {
-        static readonly Category Series = DefaultSettingsBuilder.Build().Categories.Single(c => c.Name == "Сериалы");
-        static readonly Category Music = DefaultSettingsBuilder.Build().Categories.Single(c => c.Name == "Музыка");
+        static readonly Category Series = DefaultSettingsBuilder.Build().Categories.Single(c => c.Name == "TV Shows");
+        static readonly Category Music = DefaultSettingsBuilder.Build().Categories.Single(c => c.Name == "Music");
 
         static Category WithTemplate(string template) {
             return Series with { Template = template };
@@ -96,7 +97,7 @@ namespace Stowage.Core.Tests.Planning {
                 result,
                 Is.EqualTo(new TemplateRenderResult(
                     null,
-                    "Для «Sicario.2015.1080p/Sicario.2015.1080p.mkv» нет значения токена {season}")));
+                    new LocalizedText(TextCodes.TokenNoValue, ("name", "Sicario.2015.1080p/Sicario.2015.1080p.mkv"), ("token", "{season}")))));
         }
 
         [Test]
@@ -195,7 +196,7 @@ namespace Stowage.Core.Tests.Planning {
                 result,
                 Is.EqualTo(new TemplateRenderResult(
                     null,
-                    "Имя «Severance Pack» не подошло под разбор имени категории «Сериалы»")));
+                    new LocalizedText(TextCodes.NamePatternMismatch, ("name", "Severance Pack"), ("category", "TV Shows")))));
         }
 
         [Test]
@@ -232,7 +233,7 @@ namespace Stowage.Core.Tests.Planning {
                 "Pink Floyd - The Wall (1979)",
                 "a.flac");
 
-            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, "Значение токена {album} не число: «The Wall»")));
+            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, new LocalizedText(TextCodes.TokenNotNumber, ("token", "{album}"), ("value", "The Wall")))));
         }
 
         [Test]
@@ -270,14 +271,14 @@ namespace Stowage.Core.Tests.Planning {
 
             TemplateRenderResult result = PathTemplateRenderer.Render(category, "Pink Floyd", "Pink Floyd/a.flac");
 
-            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, "Для «Pink Floyd» нет значения токена {year}")));
+            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, new LocalizedText(TextCodes.TokenNoValue, ("name", "Pink Floyd"), ("token", "{year}")))));
         }
 
         [Test]
         public void Render_UnknownToken_ReturnsNoValueError_Test() {
             TemplateRenderResult result = PathTemplateRenderer.Render(WithTemplate("{band}"), "Pink Floyd", "a.flac");
 
-            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, "Для «a.flac» нет значения токена {band}")));
+            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, new LocalizedText(TextCodes.TokenNoValue, ("name", "a.flac"), ("token", "{band}")))));
         }
 
         [Test]
@@ -291,7 +292,7 @@ namespace Stowage.Core.Tests.Planning {
                 result,
                 Is.EqualTo(new TemplateRenderResult(
                     null,
-                    "Имя «Исполнитель – 1984 – Альбом» не подошло под разбор имени категории «Музыка»")));
+                    new LocalizedText(TextCodes.NamePatternMismatch, ("name", "Исполнитель – 1984 – Альбом"), ("category", "Music")))));
         }
 
         [Test]
@@ -300,7 +301,7 @@ namespace Stowage.Core.Tests.Planning {
 
             TemplateRenderResult result = PathTemplateRenderer.Render(category, new string('a', 40) + "!", "a.flac");
 
-            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, "Разбор имени не уложился в 100 мс")));
+            Assert.That(result, Is.EqualTo(new TemplateRenderResult(null, new LocalizedText(TextCodes.NamePatternTimeout))));
         }
 
         [Test]

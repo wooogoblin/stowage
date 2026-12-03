@@ -6,14 +6,18 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using Stowage.Core;
+using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 using Stowage.Service.Tests.Support;
 
 namespace Stowage.Service.Tests.Api {
     [TestFixture]
     public class ApiTests {
+        static readonly LocalizedText ConnectionRefused = new(TextCodes.TransmissionUnavailable, ("error", "Connection refused"));
+
         StowageFactory factory = null!;
         HttpClient client = null!;
 
@@ -182,7 +186,10 @@ namespace Stowage.Service.Tests.Api {
             Assert.That(expected.Count, Is.EqualTo(1));
             Assert.That(body.GetProperty("errors").GetArrayLength(), Is.EqualTo(1));
             Assert.That(body.GetProperty("errors")[0].GetProperty("field").GetString(), Is.EqualTo(expected[0].Field));
-            Assert.That(body.GetProperty("errors")[0].GetProperty("message").GetString(), Is.EqualTo(expected[0].Message));
+            Assert.That(
+                body.GetProperty("errors")[0].GetRawText(),
+                Is.EqualTo("""{"field":"pollIntervalSeconds","code":"pollIntervalRange","args":{},"message":"Poll interval must be between 10 and 3600 seconds."}"""));
+            Assert.That(expected[0].Text, Is.EqualTo(new LocalizedText(TextCodes.PollIntervalRange)));
         }
 
         [Test]
@@ -204,7 +211,9 @@ namespace Stowage.Service.Tests.Api {
             Assert.That(first.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(saved.Revision, Is.EqualTo(1));
             Assert.That(second.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
-            Assert.That(body.GetProperty("message").GetString(), Is.EqualTo("Настройки изменились в другой вкладке."));
+            Assert.That(
+                body.GetRawText(),
+                Is.EqualTo("""{"code":"settingsConflict","args":{},"message":"Settings were changed in another tab."}"""));
         }
 
         [Test]
@@ -303,7 +312,7 @@ namespace Stowage.Service.Tests.Api {
                 new { url = "192.168.1.47:9091", user = "", password = "" });
 
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("""{"ok":true,"message":"4.1.4"}"""));
+            Assert.That(await response.Content.ReadAsStringAsync(), Is.EqualTo("""{"ok":true,"text":{"code":"transmissionVersion","args":{"version":"4.1.4"},"message":"Connected, Transmission 4.1.4"}}"""));
             Assert.That((await GetSettings()).Revision, Is.EqualTo(0));
         }
 
@@ -312,7 +321,7 @@ namespace Stowage.Service.Tests.Api {
             await Login(StowageFactory.AdminPassword);
             factory.Transmission
                 .Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission недоступен: Connection refused", null));
+                .ThrowsAsync(new TransmissionException(ConnectionRefused, null));
 
             HttpResponseMessage response = await client.PostAsJsonAsync(
                 "/api/settings/transmission/test",
@@ -321,7 +330,10 @@ namespace Stowage.Service.Tests.Api {
             JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(body.GetProperty("ok").GetBoolean(), Is.False);
-            Assert.That(body.GetProperty("message").GetString(), Is.EqualTo("Transmission недоступен: Connection refused"));
+            Assert.That(body.GetProperty("text").GetProperty("code").GetString(), Is.EqualTo(TextCodes.TransmissionUnavailable));
+            Assert.That(
+                body.GetProperty("text").GetProperty("message").GetString(),
+                Is.EqualTo("Transmission is unavailable: Connection refused"));
         }
 
         [Test]
@@ -384,9 +396,13 @@ namespace Stowage.Service.Tests.Api {
             JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(body.GetProperty("errors")[0].GetProperty("field").GetString(), Is.EqualTo("kind"));
+            Assert.That(body.GetProperty("errors")[0].GetProperty("code").GetString(), Is.EqualTo(TextCodes.ActionUnavailable));
+            Assert.That(
+                body.GetProperty("errors")[0].GetProperty("nested").GetProperty("action").GetRawText(),
+                Is.EqualTo("""{"code":"commandRollback","args":{},"message":"Roll back"}"""));
             Assert.That(
                 body.GetProperty("errors")[0].GetProperty("message").GetString(),
-                Is.EqualTo("Действие «Откатить» недоступно для раздачи в статусе «Ждёт подтверждения»"));
+                Is.EqualTo("Action \"Roll back\" is not available for a torrent in status \"Awaiting approval\""));
         }
 
         [Test]
@@ -422,7 +438,7 @@ namespace Stowage.Service.Tests.Api {
             await Login(StowageFactory.AdminPassword);
             factory.Transmission
                 .Setup(t => t.GetTorrentsAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission недоступен: Connection refused", null));
+                .ThrowsAsync(new TransmissionException(ConnectionRefused, null));
 
             HttpResponseMessage response = await client.PostAsJsonAsync("/api/preview/rules", new { rules = Array.Empty<object>() });
 
@@ -432,7 +448,7 @@ namespace Stowage.Service.Tests.Api {
             Assert.That(body.GetProperty("errors")[0].GetProperty("field").GetString(), Is.EqualTo(""));
             Assert.That(
                 body.GetProperty("errors")[0].GetProperty("message").GetString(),
-                Is.EqualTo("Transmission недоступен: Connection refused"));
+                Is.EqualTo("Transmission is unavailable: Connection refused"));
         }
 
         [Test]
@@ -443,7 +459,7 @@ namespace Stowage.Service.Tests.Api {
 
             JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
-            Assert.That(body.GetProperty("classification").GetProperty("ruleName").GetString(), Is.EqualTo("Сериал по номеру сезона"));
+            Assert.That(body.GetProperty("classification").GetProperty("ruleName").GetString(), Is.EqualTo("TV episode by season number"));
         }
 
         [Test]
@@ -452,7 +468,7 @@ namespace Stowage.Service.Tests.Api {
 
             StowageSettings settings = await GetSettings();
 
-            Assert.That(settings.Categories.Select(c => c.Name), Is.EqualTo(new[] { "Сериалы", "Фильмы", "Музыка", "Книги" }));
+            Assert.That(settings.Categories.Select(c => c.Name), Is.EqualTo(new[] { "TV Shows", "Movies", "Music", "Books" }));
             Assert.That(settings.Categories[2].Template, Is.EqualTo("{artist}/{year} - {album}"));
             Assert.That(settings.Categories[2].NameMismatchPolicy, Is.EqualTo(NameMismatchPolicy.PreserveStructure));
             Assert.That(settings.Categories[2].KeepSubfolders, Is.True);
@@ -474,8 +490,9 @@ namespace Stowage.Service.Tests.Api {
             JsonElement plan = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("plan");
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(
-                plan.GetProperty("warning").GetString(),
-                Is.EqualTo("Имя не подошло под разбор категории «Музыка»: 1 файл разложено как в раздаче."));
+                plan.GetProperty("warning").GetRawText(),
+                Is.EqualTo(
+                    """{"code":"nameMismatch","args":{"category":"Music","count":"1"},"message":"Names did not match the pattern of category \"Music\": 1 file(s) placed as in the torrent."}"""));
             Assert.That(
                 plan.GetProperty("files")[0].GetProperty("destination").GetString(),
                 Is.EqualTo("Music/Исполнитель – 1984 – Альбом"));
@@ -489,7 +506,7 @@ namespace Stowage.Service.Tests.Api {
 
             JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
-            Assert.That(body.GetProperty("errors")[0].GetProperty("message").GetString(), Is.EqualTo("Выберите раздачу или введите имя файла"));
+            Assert.That(body.GetProperty("errors")[0].GetProperty("message").GetString(), Is.EqualTo("Pick a torrent or enter a file name"));
         }
 
         [Test]
@@ -497,14 +514,14 @@ namespace Stowage.Service.Tests.Api {
             await Login(StowageFactory.AdminPassword);
             factory.Transmission
                 .Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission вернул HTTP 401. Проверьте логин и пароль RPC.", null));
+                .ThrowsAsync(new TransmissionException(new LocalizedText(TextCodes.TransmissionUnauthorized), null));
 
             JsonElement diagnostics = await GetJson("/api/diagnostics");
 
             Assert.That(diagnostics.GetProperty("transmission").GetProperty("ok").GetBoolean(), Is.False);
             Assert.That(
-                diagnostics.GetProperty("transmission").GetProperty("message").GetString(),
-                Is.EqualTo("Transmission вернул HTTP 401. Проверьте логин и пароль RPC."));
+                diagnostics.GetProperty("transmission").GetProperty("text").GetProperty("message").GetString(),
+                Is.EqualTo("Transmission returned HTTP 401. Check the RPC user name and password."));
             Assert.That(diagnostics.GetProperty("source").GetProperty("path").GetString(), Is.EqualTo("Downloads"));
             Assert.That(diagnostics.GetProperty("source").GetProperty("exists").GetBoolean(), Is.False);
         }
@@ -518,6 +535,29 @@ namespace Stowage.Service.Tests.Api {
 
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
             Assert.That(valid.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        [Test]
+        public async Task GetJournal_SearchWithCodes_MatchesNestedCode_Test() {
+            await Login(StowageFactory.AdminPassword);
+            LocalizedText stopped = new LocalizedText(TextCodes.ApplyStopped)
+                .With("error", new LocalizedText(TextCodes.DestinationBusy, ("path", "VIDEO/Movies/Dune.mkv")));
+            await using(AsyncServiceScope scope = factory.Services.CreateAsyncScope()) {
+                IJournalRepository journal = scope.ServiceProvider.GetRequiredService<IJournalRepository>();
+                await journal.AddAsync(
+                    new JournalEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, JournalLevel.Error, null, "Dune.Part.Two", stopped),
+                    CancellationToken.None);
+                await journal.AddAsync(
+                    new JournalEntry(Guid.NewGuid(), DateTimeOffset.UtcNow, JournalLevel.Info, null, "Severance", new LocalizedText(TextCodes.ApplyStarted)),
+                    CancellationToken.None);
+            }
+
+            JsonElement entries = await GetJson("/api/journal?search=%D0%B7%D0%B0%D0%BD%D1%8F%D1%82&codes=destinationBusy&codes=crossDevice");
+
+            Assert.That(entries.GetArrayLength(), Is.EqualTo(1));
+            Assert.That(
+                entries[0].GetProperty("message").GetRawText(),
+                Is.EqualTo("""{"code":"applyStopped","args":{},"nested":{"error":{"code":"destinationBusy","args":{"path":"VIDEO/Movies/Dune.mkv"},"message":"Path is already taken: VIDEO/Movies/Dune.mkv"}},"message":"Placing stopped: Path is already taken: VIDEO/Movies/Dune.mkv"}"""));
         }
 
         [TestCase("/")]
