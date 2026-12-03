@@ -14,7 +14,7 @@ COPY --from=web /web/dist/ src/Stowage.Service/wwwroot/
 RUN dotnet publish src/Stowage.Service -c Release -o /app -p:UseAppHost=false \
     -p:InformationalVersion="$APP_VERSION" -p:IncludeSourceRevisionInInformationalVersion=false
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
 COPY --from=build /app/ ./
 COPY docker/entrypoint.sh /entrypoint.sh
