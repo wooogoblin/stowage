@@ -91,7 +91,7 @@ namespace Stowage.Service.Tests.Storage {
         [Test]
         public async Task GetAsync_SearchWithCodeOfText_MatchesIt_Test() {
             IReadOnlyList<JournalEntry> result = await repository.GetAsync(
-                new JournalFilter(null, null, "найдена", 10, [TextCodes.TorrentFound]),
+                new JournalFilter(null, null, "café", 10, [TextCodes.TorrentFound]),
                 CancellationToken.None);
 
             Assert.That(result, Is.EqualTo(new[] { entries[0] }));
@@ -100,7 +100,7 @@ namespace Stowage.Service.Tests.Storage {
         [Test]
         public async Task GetAsync_SearchWithCodeOfNestedText_MatchesIt_Test() {
             IReadOnlyList<JournalEntry> result = await repository.GetAsync(
-                new JournalFilter(null, null, "занят", 10, [TextCodes.DestinationBusy]),
+                new JournalFilter(null, null, "café", 10, [TextCodes.DestinationBusy]),
                 CancellationToken.None);
 
             Assert.That(result, Is.EqualTo(new[] { entries[2] }));
@@ -109,7 +109,7 @@ namespace Stowage.Service.Tests.Storage {
         [Test]
         public async Task GetAsync_SearchWithoutMatchingCode_ReturnsNothing_Test() {
             IReadOnlyList<JournalEntry> result = await repository.GetAsync(
-                new JournalFilter(null, null, "занят", 10, [TextCodes.CrossDevice]),
+                new JournalFilter(null, null, "café", 10, [TextCodes.CrossDevice]),
                 CancellationToken.None);
 
             Assert.That(result, Is.Empty);
@@ -119,7 +119,7 @@ namespace Stowage.Service.Tests.Storage {
         public async Task GetAsync_MessageFromVersion010_ReadsAsPlainText_Test() {
             await context.Database.ExecuteSqlRawAsync(
                 "UPDATE Journal SET Message = {0} WHERE Id = {1}",
-                "Раскладка остановлена: Путь уже занят",
+                "Placing stopped: Path is already taken: VIDEO/Movies/Dune.mkv",
                 entries[2].Id);
             context.ChangeTracker.Clear();
 
@@ -129,7 +129,7 @@ namespace Stowage.Service.Tests.Storage {
 
             Assert.That(
                 result.Single().Message,
-                Is.EqualTo(new LocalizedText(TextCodes.Text, ("text", "Раскладка остановлена: Путь уже занят"))));
+                Is.EqualTo(new LocalizedText(TextCodes.Text, ("text", "Placing stopped: Path is already taken: VIDEO/Movies/Dune.mkv"))));
         }
 
         [Test]

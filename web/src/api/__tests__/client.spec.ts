@@ -110,7 +110,7 @@ describe("api client", () => {
         expect(error.errors).toEqual(errors);
         expect(error.text).toEqual(errors[0]);
         expect(error.message).toBe('Path "/Movies" contains an empty segment.');
-        expect(describeError(error)).toBe("Путь «/Movies» содержит пустой элемент.");
+        expect(describeError(error)).toBe('Path "/Movies" contains an empty segment.');
         expect(error.conflict).toBe(false);
     });
 
@@ -119,7 +119,7 @@ describe("api client", () => {
         const error = await caught(post("/api/x"));
         expect(error.errors).toEqual([]);
         expect(error.text).toBeNull();
-        expect(describeError(error)).toBe("Некорректный запрос");
+        expect(describeError(error)).toBe("Invalid request");
     });
 
     it("marks 409 as a conflict and takes its text", async () => {
@@ -133,19 +133,19 @@ describe("api client", () => {
         expect(error.conflict).toBe(true);
         expect(error.status).toBe(409);
         expect(error.text).toEqual(text);
-        expect(describeError(error)).toBe("Настройки изменились в другой вкладке.");
+        expect(describeError(error)).toBe("Settings were changed in another tab.");
     });
 
     it("explains 429", async () => {
         stubFetch(new Response(null, { status: 429 }));
         const error = await caught(post("/api/auth/login", {}));
-        expect(describeError(error)).toBe("Слишком много попыток, подождите минуту");
+        expect(describeError(error)).toBe("Too many attempts, wait a minute");
     });
 
     it("reports a server error with its status", async () => {
         stubFetch(new Response("oops", { status: 500 }));
         const error = await caught(get("/api/status"));
-        expect(describeError(error)).toBe("Ошибка сервера (500)");
+        expect(describeError(error)).toBe("Server error (500)");
     });
 
     it("takes the text and errors of a 502 response", async () => {
@@ -161,7 +161,7 @@ describe("api client", () => {
         const error = await caught(get("/api/status"));
         expect(error.status).toBe(502);
         expect(error.message).toBe("Transmission is unavailable: Connection refused");
-        expect(describeError(error)).toBe("Transmission недоступен: Connection refused");
+        expect(describeError(error)).toBe("Transmission is unavailable: Connection refused");
         expect(error.errors).toEqual(errors);
     });
 
@@ -170,13 +170,6 @@ describe("api client", () => {
         const error = await caught(get("/api/status"));
         expect(error).toBeInstanceOf(ApiError);
         expect(error.status).toBe(0);
-        expect(describeError(error)).toBe("Нет связи с сервером Stowage");
-    });
-
-    it("explains client errors in English when English is chosen", async () => {
-        withI18n("en");
-        vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("failed")));
-        const error = await caught(get("/api/status"));
         expect(describeError(error)).toBe("No connection to the Stowage server");
     });
 });

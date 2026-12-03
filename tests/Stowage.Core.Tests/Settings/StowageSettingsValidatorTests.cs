@@ -295,7 +295,7 @@ namespace Stowage.Core.Tests.Settings {
         }
 
         [TestCase("(?<_artist>.+)", "_artist")]
-        [TestCase("(?<артист>.+)", "артист")]
+        [TestCase("(?<café>.+)", "café")]
         public void Validate_InvalidGroupName_ReturnsError_Test(string pattern, string groupName) {
             AssertSingleError(
                 WithCategory(Base(), SeriesIndex, c => c with { NamePattern = pattern, Template = "{name}" }),

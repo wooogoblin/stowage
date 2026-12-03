@@ -31,11 +31,11 @@ const andor: PlacementDetailDto = {
     torrentName: "Andor.S02.1080p.DSNP.WEB-DL",
     status: "Done",
     categoryId: "0b1e0b8f-6a52-4d4f-9d7e-2c1b1d7a5c01",
-    categoryName: "Сериалы",
+    categoryName: "TV Shows",
     reason: {
         code: "ruleMatched",
-        args: { rule: "Метка series" },
-        message: 'Rule "Метка series"',
+        args: { rule: "Label series" },
+        message: 'Rule "Label series"',
     },
     error: null,
     destinationRoot: "VIDEO/Series/Andor/Season 02",
@@ -89,7 +89,7 @@ function mountDrawer(detail: PlacementDetailDto) {
 function button(wrapper: ReturnType<typeof mountDrawer>, label: string) {
     const found = wrapper.findAll("button").find(item => item.text() === label);
     if (!found) {
-        throw new Error(`Кнопка «${label}» не найдена`);
+        throw new Error(`Button "${label}" not found`);
     }
     return found;
 }
@@ -115,11 +115,12 @@ describe("PlacementDrawer", () => {
 
     it("asks before rolling back and names the file count", async () => {
         const wrapper = mountDrawer(andor);
-        await button(wrapper, "Откатить").trigger("click");
+        await button(wrapper, "Roll back").trigger("click");
         expect(create).toHaveBeenCalledWith(
             expect.objectContaining({
-                title: "Откатить раскладку",
-                message: "Убрать 2 файла из библиотеки? Исходные файлы в загрузках не трогаются.",
+                title: "Roll back placement",
+                message:
+                    "Remove 2 files from the library? Source files in the download folder stay untouched.",
             })
         );
         expect(api.command).not.toHaveBeenCalled();
@@ -127,7 +128,7 @@ describe("PlacementDrawer", () => {
 
     it("rolls back only after confirmation", async () => {
         const wrapper = mountDrawer(andor);
-        await button(wrapper, "Откатить").trigger("click");
+        await button(wrapper, "Roll back").trigger("click");
         confirm?.();
         await flushPromises();
         expect(api.command).toHaveBeenCalledWith(andor.id, {
@@ -139,8 +140,8 @@ describe("PlacementDrawer", () => {
     it("offers the category choice once, next to the category select", () => {
         const wrapper = mountDrawer(andor);
         const labels = wrapper.findAll("button").map(item => item.text());
-        expect(labels.filter(label => label === "Выбрать категорию")).toHaveLength(1);
-        expect(wrapper.find(".q-select").text()).toContain("Категория");
+        expect(labels.filter(label => label === "Choose category")).toHaveLength(1);
+        expect(wrapper.find(".q-select").text()).toContain("Category");
     });
 
     it("retries a failed placement without asking", async () => {
@@ -157,7 +158,7 @@ describe("PlacementDrawer", () => {
             },
             availableActions: ["Retry"],
         });
-        await button(wrapper, "Повторить").trigger("click");
+        await button(wrapper, "Retry").trigger("click");
         await flushPromises();
         expect(create).not.toHaveBeenCalled();
         expect(api.command).toHaveBeenCalledWith(andor.id, {

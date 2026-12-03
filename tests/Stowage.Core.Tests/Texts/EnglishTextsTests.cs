@@ -63,9 +63,9 @@ namespace Stowage.Core.Tests.Texts {
 
         [Test]
         public void Format_PlainText_ReturnsItUnchanged_Test() {
-            LocalizedText text = new(TextCodes.Text, ("text", "Раскладка остановлена: Путь уже занят"));
+            LocalizedText text = new(TextCodes.Text, ("text", "Placing stopped: Path is already taken: VIDEO/Movies/Dune.mkv"));
 
-            Assert.That(EnglishTexts.Format(text), Is.EqualTo("Раскладка остановлена: Путь уже занят"));
+            Assert.That(EnglishTexts.Format(text), Is.EqualTo("Placing stopped: Path is already taken: VIDEO/Movies/Dune.mkv"));
         }
     }
 }

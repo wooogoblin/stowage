@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
 import { placementStatuses } from "@/api/types";
-import ru from "@/i18n/ru";
+import en from "@/i18n/en";
 import { withI18n } from "@/test/i18n";
 import { statusColors } from "@/texts/colors";
 import StatusBadge from "../StatusBadge.vue";
@@ -13,7 +13,7 @@ describe("StatusBadge", () => {
             props: { status },
             global: { plugins: [Quasar, withI18n()] },
         });
-        expect(wrapper.text()).toBe(ru.status[status]);
+        expect(wrapper.text()).toBe(en.status[status]);
         expect(wrapper.classes()).toContain(`bg-${statusColors[status]}`);
     });
 
@@ -22,7 +22,7 @@ describe("StatusBadge", () => {
             props: { status: "Failed" },
             global: { plugins: [Quasar, withI18n()] },
         });
-        expect(wrapper.text()).toBe("Ошибка");
+        expect(wrapper.text()).toBe("Failed");
         expect(wrapper.classes()).toContain("bg-negative");
         expect(wrapper.classes()).toContain("text-white");
     });

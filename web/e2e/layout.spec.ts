@@ -24,51 +24,49 @@ async function expectBadgesReadable(page: Page): Promise<void> {
     }
 }
 
-test.describe("каркас и навигация", () => {
+test.describe("shell and navigation", () => {
     test.beforeEach(async ({ page }) => {
         await signIn(page);
     });
 
-    test("версия Stowage видна внизу меню @visual", async ({ page }) => {
+    test("the Stowage version is shown at the bottom of the menu @visual", async ({ page }) => {
         await page.goto("/placements");
         const menu = page.locator(".q-drawer--left");
         if (isMobile(page)) {
-            await page.getByRole("button", { name: "Открыть меню" }).click();
+            await page.getByRole("button", { name: "Open menu" }).click();
         }
         const version = menu.getByText("Stowage 0.1.0-mock");
         await expect(version).toBeVisible();
         await expectReadable(version);
     });
 
-    test("меню на телефоне закрывается после выбора страницы", async ({ page }) => {
-        test.skip(!isMobile(page), "меню-шторка есть только на узком экране");
+    test("the phone menu closes after a page is chosen", async ({ page }) => {
+        test.skip(!isMobile(page), "the drawer menu exists only on a narrow screen");
         await page.goto("/placements");
         const menu = page.locator(".q-drawer--left");
-        await page.getByRole("button", { name: "Открыть меню" }).click();
+        await page.getByRole("button", { name: "Open menu" }).click();
         await expect(menu).toBeInViewport();
-        await menu.getByText("Правила").click();
+        await menu.getByText("Rules").click();
         await expect(page).toHaveURL(/\/rules$/);
         await expect(menu).not.toBeInViewport();
-        await page.getByRole("button", { name: "Открыть меню" }).click();
-        await menu.getByText("Правила").click();
+        await page.getByRole("button", { name: "Open menu" }).click();
+        await menu.getByText("Rules").click();
         await expect(menu).not.toBeInViewport();
     });
 
-    test("несохранённые изменения отмечены в меню и переживают переход", async ({ page }) => {
-        test.skip(isMobile(page), "на телефоне меню скрыто");
+    test("unsaved changes are marked in the menu and survive navigation", async ({ page }) => {
+        test.skip(isMobile(page), "the menu is hidden on a phone");
         await page.goto("/rules");
         await page.locator(".rule-card").first().getByRole("switch").click();
         const menu = page.locator(".q-drawer--left");
-        await expect(menu.getByLabel("Есть несохранённые изменения")).toHaveCount(3);
-        await menu.getByText("Категории").click();
+        await expect(menu.getByLabel("Unsaved changes")).toHaveCount(3);
+        await menu.getByText("Categories").click();
         await expect(saveBar(page)).toBeVisible();
-        await menu.getByText("Правила").click();
-        await expect(page.locator(".rule-card").first().getByRole("switch")).toHaveText(
-            "Выключено"
-        );
+        await menu.getByText("Rules").click();
+        await expect(page.locator(".rule-card").first().getByRole("switch")).toHaveText("Off");
     });
 
-    test("перезагрузка с несохранёнными изменениями спрашивает подтверждение", async ({ page }) => {
+    test("a reload with unsaved changes asks for confirmation", async ({ page }) => {
         await page.goto("/rules");
         await page.locator(".rule-card").first().getByRole("switch").click();
         const asked = page.waitForEvent("dialog");
@@ -80,34 +78,34 @@ test.describe("каркас и навигация", () => {
         void reloading;
     });
 
-    test("конфликт с другой вкладкой предлагает обновить настройки", async ({ page }) => {
+    test("a conflict with another tab offers to reload the settings", async ({ page }) => {
         await page.goto("/rules");
         await page.locator(".rule-card").first().getByRole("switch").click();
         await updateSettings(page, settings => {
             settings.retentionDays = 30;
         });
-        await saveBar(page).getByRole("button", { name: "Сохранить порядок и правила" }).click();
-        const banner = page.getByText("Настройки изменились в другой вкладке. Обновить?");
+        await saveBar(page).getByRole("button", { name: "Save order and rules" }).click();
+        const banner = page.getByText("Settings were changed in another tab. Reload?");
         await expect(banner).toBeVisible();
-        await page.getByRole("button", { name: "Обновить" }).click();
+        await page.getByRole("button", { name: "Reload" }).click();
         await expect(banner).toBeHidden();
         await expect(saveBar(page)).toBeHidden();
-        await expect(page.locator(".rule-card").first().getByRole("switch")).toHaveText("Включено");
+        await expect(page.locator(".rule-card").first().getByRole("switch")).toHaveText("On");
     });
 
-    test("ручная проверка раздач подтверждается уведомлением", async ({ page }) => {
+    test("a manual torrent check is confirmed by a notification", async ({ page }) => {
         await page.goto("/placements");
-        await page.getByRole("button", { name: "Проверить сейчас" }).first().click();
-        await expect(page.getByText("Поставлено в очередь: проверка раздач")).toBeVisible();
+        await page.getByRole("button", { name: "Check now" }).first().click();
+        await expect(page.getByText("Queued: torrent check")).toBeVisible();
     });
 });
 
-test.describe("внешний вид @visual", () => {
+test.describe("appearance @visual", () => {
     test.beforeEach(async ({ page }) => {
         await signIn(page);
     });
 
-    test("раздачи и детали читаемы и не выходят за экран", async ({ page }) => {
+    test("downloads and details are readable and fit the screen", async ({ page }) => {
         await setMode(page, "Approval");
         await page.goto("/placements");
         await expect(placementRows(page).first()).toBeVisible();
@@ -118,57 +116,59 @@ test.describe("внешний вид @visual", () => {
             await expectReadable(failed.locator(".error-line"));
             await expectReadable(
                 placementRow(page, "Dune.Part.Two.2024.2160p.UHD.BluRay.mkv").getByRole("button", {
-                    name: "Повторить",
+                    name: "Retry",
                 })
             );
         }
-        await filterChip(page, "Разложено").click();
+        await filterChip(page, "Placed").click();
         await placementRow(page, "Andor.S02.1080p.DSNP.WEB-DL").click();
         const drawer = detailsDrawer(page);
         await expect(drawer.getByText("VIDEO/Series/Andor/Season 02").first()).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectBadgesReadable(page);
-        await expectReadable(drawer.getByRole("button", { name: "Откатить" }));
-        await drawer.getByRole("button", { name: "Откатить" }).click();
+        await expectReadable(drawer.getByRole("button", { name: "Roll back" }));
+        await drawer.getByRole("button", { name: "Roll back" }).click();
         await expect(dialog(page)).toBeVisible();
         await expectNoHorizontalOverflow(page);
-        await expectReadable(dialog(page).getByRole("button", { name: "Отмена" }));
+        await expectReadable(dialog(page).getByRole("button", { name: "Cancel" }));
         await expectReadable(
-            dialog(page).getByText("Убрать 12 файлов из библиотеки?", { exact: false })
+            dialog(page).getByText("Remove 12 files from the library?", { exact: false })
         );
-        await dialog(page).getByRole("button", { name: "Отмена" }).click();
+        await dialog(page).getByRole("button", { name: "Cancel" }).click();
     });
 
-    test("правила и диалог правила читаемы и не выходят за экран", async ({ page }) => {
+    test("rules and the rule dialog are readable and fit the screen", async ({ page }) => {
         await page.goto("/rules");
         const card = page.locator(".rule-card").first();
         await expect(card).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectReadable(card.locator(".rule-phrase"));
         await expectReadable(card.getByRole("switch"));
-        await page.getByRole("button", { name: "Добавить правило" }).click();
+        await page.getByRole("button", { name: "Add rule" }).click();
         await expect(dialog(page)).toBeVisible();
         await expectNoHorizontalOverflow(page);
-        await dialog(page).getByRole("button", { name: "Применить" }).click();
-        await expectReadable(dialog(page).getByText("Укажите название правила"));
-        await expectReadable(dialog(page).getByRole("button", { name: "Отмена" }));
+        await dialog(page).getByRole("button", { name: "Apply" }).click();
+        await expectReadable(dialog(page).getByText("Enter a rule name"));
+        await expectReadable(dialog(page).getByRole("button", { name: "Cancel" }));
     });
 
-    test("категории, журнал и настройки не выходят за экран", async ({ page }) => {
+    test("categories, the journal and settings fit the screen", async ({ page }) => {
         await page.goto("/categories");
-        await expect(page.getByRole("textbox", { name: "Название категории" })).toBeVisible();
+        await expect(page.getByRole("textbox", { name: "Category name" })).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await page.goto("/journal");
-        await expect(page.getByText("Запрошено удаление раздачи из Transmission")).toBeVisible();
+        await expect(
+            page.getByText("Requested removal of the torrent from Transmission")
+        ).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectBadgesReadable(page);
         await page.goto("/settings");
-        await expect(page.getByText("Диагностика")).toBeVisible();
+        await expect(page.getByText("Diagnostics")).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await expectReadable(
             page
                 .getByText(
-                    "Источник и назначение на разных файловых системах. Выберите в категории «Копия» или смонтируйте их в одну ФС."
+                    "Source and destination are on different file systems. Choose Copy in the category or mount them as one file system."
                 )
                 .first()
         );

@@ -104,17 +104,17 @@ export function createSettings(): StowageSettings {
     const categories: Category[] = [
         category(
             seriesId,
-            "Сериалы",
+            "TV Shows",
             "VIDEO/Series",
             "Template",
             "{title}/Season {season:00}",
             [],
             true
         ),
-        category(moviesId, "Фильмы", "VIDEO/Movies", "PreserveStructure", "", [], true),
+        category(moviesId, "Movies", "VIDEO/Movies", "PreserveStructure", "", [], true),
         category(
             musicId,
-            "Музыка",
+            "Music",
             "Music",
             "Template",
             musicPreset.template,
@@ -122,8 +122,8 @@ export function createSettings(): StowageSettings {
             false,
             musicPreset
         ),
-        category(booksId, "Книги", "Books", "PreserveStructure", "", [], false),
-        category(programsId, "Программы", "Soft", "PreserveStructure", "", [], false),
+        category(booksId, "Books", "Books", "PreserveStructure", "", [], false),
+        category(programsId, "Programs", "Soft", "PreserveStructure", "", [], false),
         category(
             switchId,
             "Nintendo Switch",
@@ -151,44 +151,44 @@ export function createSettings(): StowageSettings {
         retentionDays: 90,
         categories,
         rules: [
-            rule("c15dfbfa-dbda-47d6-b451-e08ae2352a8d", "Метка series", seriesId, {
+            rule("c15dfbfa-dbda-47d6-b451-e08ae2352a8d", "Label series", seriesId, {
                 labels: ["series"],
             }),
-            rule("053d9cfe-c259-437e-a10e-030c12053786", "Метка movies", moviesId, {
+            rule("053d9cfe-c259-437e-a10e-030c12053786", "Label movies", moviesId, {
                 labels: ["movies"],
             }),
-            rule("b7efd771-63da-4107-a305-edfa87937ae4", "Метка music", musicId, {
+            rule("b7efd771-63da-4107-a305-edfa87937ae4", "Label music", musicId, {
                 labels: ["music"],
             }),
-            rule("4d940d5a-96ba-4d3b-afa1-567d2480501d", "Метка books", booksId, {
+            rule("4d940d5a-96ba-4d3b-afa1-567d2480501d", "Label books", booksId, {
                 labels: ["books"],
             }),
-            rule("7656a3e8-0db1-4628-92fa-cb2888b49968", "Метка switch", switchId, {
+            rule("7656a3e8-0db1-4628-92fa-cb2888b49968", "Label switch", switchId, {
                 labels: ["switch"],
             }),
-            rule("d9cf01af-4c2b-4ef5-925e-c20ae98b47e6", "Метка installers", programsId, {
+            rule("d9cf01af-4c2b-4ef5-925e-c20ae98b47e6", "Label installers", programsId, {
                 labels: ["installers"],
             }),
-            rule("f2aa0c9e-4b46-4eea-9c28-9d8fb4742043", "Образы Switch", switchId, {
+            rule("f2aa0c9e-4b46-4eea-9c28-9d8fb4742043", "Switch images", switchId, {
                 extensions: switchExtensions,
             }),
-            rule("abbce55e-413b-4c16-8379-2d295e6375db", "Музыка", musicId, {
+            rule("abbce55e-413b-4c16-8379-2d295e6375db", "Music", musicId, {
                 extensions: audioExtensions,
             }),
-            rule("4ccfa97f-f6ff-4a51-83bf-0e89083c95dd", "Книги", booksId, {
+            rule("4ccfa97f-f6ff-4a51-83bf-0e89083c95dd", "Books", booksId, {
                 extensions: bookExtensions,
             }),
-            rule("5629aeca-8512-4ff7-87ce-9140b41254f7", "Установщики", programsId, {
+            rule("5629aeca-8512-4ff7-87ce-9140b41254f7", "Installers", programsId, {
                 extensions: installerExtensions,
             }),
-            rule("2ce29baa-73ca-4ec2-abdb-6d7566239d2a", "Сериал по номеру сезона", seriesId, {
+            rule("2ce29baa-73ca-4ec2-abdb-6d7566239d2a", "TV episode by season number", seriesId, {
                 extensions: videoExtensions,
                 namePattern: episodePattern,
             }),
             rule("a4d59ac4-749c-4b52-a587-496876e49aaf", "Blu-ray", moviesId, {
                 namePattern: bluRayPattern,
             }),
-            rule("1e53eba5-ccf0-405b-840f-abc31aad3e74", "Фильм — один видеофайл", moviesId, {
+            rule("1e53eba5-ccf0-405b-840f-abc31aad3e74", "Movie — single video file", moviesId, {
                 extensions: videoExtensions,
                 maxMatchingFiles: 1,
             }),
@@ -281,7 +281,7 @@ export function createPlacements(): MockPlacement[] {
             status,
             fileState: state,
             categoryId: seriesId,
-            reason: ruleReason("Метка series"),
+            reason: ruleReason("Label series"),
             destinationRoot: `VIDEO/Series/${folder}`,
             ...extra,
         });
@@ -382,7 +382,7 @@ export function createPlacements(): MockPlacement[] {
             status: "Done",
             fileState: "Installed",
             categoryId: musicId,
-            reason: ruleReason("Метка music"),
+            reason: ruleReason("Label music"),
             destinationRoot: "Music/Iron Maiden - Powerslave (1984) [FLAC]",
         }),
         placement(8, {
@@ -406,7 +406,7 @@ export function createPlacements(): MockPlacement[] {
             ),
             status: "Planned",
             categoryId: musicId,
-            reason: ruleReason("Музыка"),
+            reason: ruleReason("Music"),
             destinationRoot: "Music/Judas Priest - Screaming for Vengeance (1982) [FLAC]",
         }),
         placement(9, {
@@ -430,7 +430,7 @@ export function createPlacements(): MockPlacement[] {
             status: "Failed",
             fileState: "Staged",
             categoryId: musicId,
-            reason: ruleReason("Метка music"),
+            reason: ruleReason("Label music"),
             error: text("crossDevice"),
             destinationRoot: "Music/Black Sabbath - Heaven and Hell (1980) [FLAC]",
         }),
@@ -445,7 +445,7 @@ export function createPlacements(): MockPlacement[] {
             ],
             status: "Failed",
             categoryId: moviesId,
-            reason: ruleReason("Метка movies"),
+            reason: ruleReason("Label movies"),
             error: text("destinationBusy", {
                 path: "VIDEO/Movies/Dune Part Two/Dune.Part.Two.2024.2160p.UHD.BluRay.mkv",
             }),
@@ -463,7 +463,7 @@ export function createPlacements(): MockPlacement[] {
             status: "Done",
             fileState: "Installed",
             categoryId: moviesId,
-            reason: ruleReason("Метка movies"),
+            reason: ruleReason("Label movies"),
             destinationRoot: "VIDEO/Movies/Oppenheimer",
         }),
         placement(12, {
@@ -496,7 +496,7 @@ export function createPlacements(): MockPlacement[] {
             ],
             status: "Planned",
             categoryId: moviesId,
-            reason: ruleReason("Фильм — один видеофайл"),
+            reason: ruleReason("Movie — single video file"),
             destinationRoot: "VIDEO/Movies/Top Gun Maverick",
         }),
         placement(13, {
@@ -524,7 +524,7 @@ export function createPlacements(): MockPlacement[] {
             ],
             status: "Planned",
             categoryId: switchId,
-            reason: ruleReason("Метка switch"),
+            reason: ruleReason("Label switch"),
             destinationRoot: "Games/ownfoil",
         }),
         placement(15, {
@@ -538,7 +538,7 @@ export function createPlacements(): MockPlacement[] {
             status: "Done",
             fileState: "Installed",
             categoryId: switchId,
-            reason: ruleReason("Образы Switch"),
+            reason: ruleReason("Switch images"),
             destinationRoot: "Games/ownfoil",
         }),
         placement(16, {
@@ -548,7 +548,7 @@ export function createPlacements(): MockPlacement[] {
             status: "Done",
             fileState: "Installed",
             categoryId: booksId,
-            reason: ruleReason("Метка books"),
+            reason: ruleReason("Label books"),
             destinationRoot: "Books/Clean.Code.Robert.C.Martin",
         }),
         placement(17, {
@@ -561,15 +561,15 @@ export function createPlacements(): MockPlacement[] {
             ],
             status: "Planned",
             categoryId: booksId,
-            reason: ruleReason("Книги"),
+            reason: ruleReason("Books"),
             destinationRoot: "Books/The.Pragmatic.Programmer.20th.Anniversary",
         }),
         placement(18, {
-            torrentName: "Сборник разного",
+            torrentName: "Misc collection",
             files: [
-                { path: "Сборник разного/архив1.zip", length: 1.4 * GiB },
-                { path: "Сборник разного/заметки.docx", length: 88 * 1024 },
-                { path: "Сборник разного/фото.rar", length: 620 * MiB },
+                { path: "Misc collection/archive1.zip", length: 1.4 * GiB },
+                { path: "Misc collection/notes.docx", length: 88 * 1024 },
+                { path: "Misc collection/photos.rar", length: 620 * MiB },
             ],
             status: "Unclassified",
         }),
@@ -579,7 +579,7 @@ export function createPlacements(): MockPlacement[] {
             files: [{ path: "Blender-4.2.3-windows-x64.msi", length: 351 * MiB }],
             status: "Planned",
             categoryId: programsId,
-            reason: ruleReason("Метка installers"),
+            reason: ruleReason("Label installers"),
             destinationRoot: "Soft/Blender-4.2.3-windows-x64",
         }),
         placement(20, {
@@ -601,7 +601,7 @@ export function createPlacements(): MockPlacement[] {
             status: "CleaningSource",
             fileState: "Installed",
             categoryId: moviesId,
-            reason: ruleReason("Метка movies"),
+            reason: ruleReason("Label movies"),
             destinationRoot: "VIDEO/Movies/Tenet",
         }),
         placement(22, {
@@ -616,7 +616,7 @@ export function createPlacements(): MockPlacement[] {
             status: "RollingBack",
             fileState: "Installed",
             categoryId: moviesId,
-            reason: ruleReason("Метка movies"),
+            reason: ruleReason("Label movies"),
             destinationRoot: "VIDEO/Movies/Alien",
             queuedCommand: "Rollback",
         }),
@@ -662,7 +662,7 @@ export function createPlacements(): MockPlacement[] {
             status: "Done",
             fileState: "Installed",
             categoryId: musicId,
-            reason: ruleReason("Метка music"),
+            reason: ruleReason("Label music"),
             destinationRoot: "Music/Radiohead - OK Computer (1997) [MP3 320]",
         }),
     ];
