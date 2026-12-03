@@ -20,10 +20,10 @@ export const templatePresets: { name: string; fields: TemplateFields }[] = [
         name: "Фильм",
         fields: {
             template: "{title} ({year})",
-            namePattern: "^(?<title>.+?)[ ._(\\[]+(?<year>(?:19|20)[0-9]{2})(?![0-9])",
+            namePattern: "^(?<title>.+)[ ._(\\[]+(?<year>(?:19|20)[0-9]{2})(?![0-9])",
             matchEachFile: false,
             keepSubfolders: true,
-            nameMismatchPolicy: "Skip",
+            nameMismatchPolicy: "PreserveStructure",
         },
     },
     {

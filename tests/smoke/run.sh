@@ -81,6 +81,10 @@ stowage_ready() {
     [ "$(curl -s -o /dev/null -w '%{http_code}' "$base_url/api/auth/me")" = "401" ]
 }
 
+stowage_healthy() {
+    [ "$(docker inspect --format "{{.State.Health.Status}}" "$(dc ps -q stowage)")" = "healthy" ]
+}
+
 api() {
     local method=$1
     local path=$2
@@ -130,6 +134,16 @@ wait_until "Transmission отвечает на RPC" transmission_ready
 say "Transmission $TRANSMISSION_TAG отвечает на RPC с авторизацией"
 wait_until "Stowage отвечает 401 на /api/auth/me" stowage_ready
 say "Stowage запущен, /api/auth/me без входа — 401"
+
+api GET /api/health
+expect_status 200 "GET /api/health"
+reported_version=$(jq -r ".version" <<< "$api_body")
+if [ -n "${STOWAGE_EXPECTED_VERSION:-}" ]; then
+    [ "$reported_version" = "$STOWAGE_EXPECTED_VERSION" ] \
+        || fail "версия в /api/health: $reported_version вместо $STOWAGE_EXPECTED_VERSION"
+fi
+wait_until "Docker HEALTHCHECK: healthy" stowage_healthy
+say "/api/health без входа — 200, версия $reported_version, Docker считает контейнер healthy"
 
 transmission_remote --no-incomplete-dir > /dev/null
 dc exec -T -u abc transmission transmission-create -o /config/smoke.torrent "/downloads/$torrent_name" > /dev/null
@@ -201,8 +215,9 @@ while :; do
 done
 say "раскладка $placement_id в статусе Done"
 
-destination_file=$(find "$work/lib/Movies" -type f -name "$torrent_name.mkv" | head -n 1)
-[ -n "$destination_file" ] || fail "файл назначения не найден под lib/Movies: $(find "$work/lib/Movies" | sed "s|^$work/||")"
+destination_file="$work/lib/Movies/Some Movie (2024)/$torrent_name.mkv"
+[ -f "$destination_file" ] \
+    || fail "файл назначения не найден в lib/Movies/Some Movie (2024): $(find "$work/lib/Movies" | sed "s|^$work/||")"
 source_inode=$(stat -c %i "$source_file")
 destination_inode=$(stat -c %i "$destination_file")
 [ "$source_inode" = "$destination_inode" ] \

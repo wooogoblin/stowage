@@ -157,6 +157,11 @@ export interface JournalEntry {
     message: string;
 }
 
+export interface HealthDto {
+    status: string;
+    version: string;
+}
+
 export interface StatusDto {
     mode: ProcessingMode;
     transmission: { connected: boolean; error: string | null; version: string | null };

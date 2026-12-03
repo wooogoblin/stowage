@@ -116,11 +116,11 @@ namespace Stowage.Core.Tests.Settings {
                 ExpectedCategory(
                     MoviesId,
                     "Фильмы",
-                    CategoryLayout.PreserveStructure,
-                    "",
-                    "",
-                    false,
-                    NameMismatchPolicy.Skip,
+                    CategoryLayout.Template,
+                    "{title} ({year})",
+                    @"^(?<title>.+)[ ._(\[]+(?<year>(?:19|20)[0-9]{2})(?![0-9])",
+                    true,
+                    NameMismatchPolicy.PreserveStructure,
                     true),
                 ExpectedCategory(
                     MusicId,
@@ -188,6 +188,28 @@ namespace Stowage.Core.Tests.Settings {
             ];
 
             Assert.That(Settings.Rules.Select(Json), Is.EqualTo(expected.Select(Json)));
+        }
+
+        [TestCase("Dune.Part.Two.2024.2160p.UHD.BluRay.mkv", "Dune Part Two (2024)")]
+        [TestCase("Blade.Runner.2049.2017.1080p.BluRay.BDMV", "Blade Runner 2049 (2017)")]
+        [TestCase("2001.A.Space.Odyssey.1968.1080p", "2001 A Space Odyssey (1968)")]
+        [TestCase("Heat (1995) [1080p]", "Heat (1995)")]
+        public void Build_MoviePattern_TakesTitleAndLastYear_Test(string torrentName, string expected) {
+            Category movies = Settings.Categories.Single(c => c.Id == MoviesId);
+
+            Assert.That(
+                PathTemplateRenderer.Render(movies, torrentName, torrentName + "/movie.mkv"),
+                Is.EqualTo(new TemplateRenderResult(expected, null)));
+        }
+
+        [Test]
+        public void Build_MoviePattern_NameWithoutYear_FailsToPreserveStructure_Test() {
+            Category movies = Settings.Categories.Single(c => c.Id == MoviesId);
+
+            TemplateRenderResult result = PathTemplateRenderer.Render(movies, "Home.Video.1080p", "Home.Video.1080p.mkv");
+
+            Assert.That(result.Path, Is.Null);
+            Assert.That(movies.NameMismatchPolicy, Is.EqualTo(NameMismatchPolicy.PreserveStructure));
         }
 
         [Test]

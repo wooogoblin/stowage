@@ -11,7 +11,7 @@ namespace Stowage.Core.Settings {
             "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #.";
         const string TransmissionUrlCredentialsMessage =
             "Логин и пароль укажите в отдельных полях, а не в адресе.";
-        const string MalformedTokenMessage ="Шаблон содержит незакрытую или лишнюю фигурную скобку. Токены записываются как {имя} или {имя:00}.";
+        const string MalformedTokenMessage = "Шаблон содержит незакрытую или лишнюю фигурную скобку. Токены записываются как {имя} или {имя:00}.";
 
         static readonly Regex GroupNameMatcher = new("^[A-Za-z][A-Za-z0-9]*$");
 

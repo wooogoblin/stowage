@@ -29,6 +29,16 @@ namespace Stowage.Service.Tests.Api {
         }
 
         [Test]
+        public async Task GetHealth_WithoutLogin_ReturnsHealthyAndVersion_Test() {
+            HttpResponseMessage response = await client.GetAsync("/api/health");
+            JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(body.GetProperty("status").GetString(), Is.EqualTo("healthy"));
+            Assert.That(body.GetProperty("version").GetString(), Is.EqualTo(AppVersion.Current).And.Not.Empty);
+        }
+
+        [Test]
         public async Task GetStatus_WithoutLogin_Returns401_Test() {
             HttpResponseMessage response = await client.GetAsync("/api/status");
 

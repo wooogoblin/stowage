@@ -10,3 +10,4 @@ web/dist/
 .claude/
 web/test-results/
 web/playwright-report/
+web/reports/

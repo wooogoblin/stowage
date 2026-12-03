@@ -29,6 +29,17 @@ test.describe("каркас и навигация", () => {
         await signIn(page);
     });
 
+    test("версия Stowage видна внизу меню @visual", async ({ page }) => {
+        await page.goto("/placements");
+        const menu = page.locator(".q-drawer--left");
+        if (isMobile(page)) {
+            await page.getByRole("button", { name: "Открыть меню" }).click();
+        }
+        const version = menu.getByText("Stowage 0.1.0-mock");
+        await expect(version).toBeVisible();
+        await expectReadable(version);
+    });
+
     test("меню на телефоне закрывается после выбора страницы", async ({ page }) => {
         test.skip(!isMobile(page), "меню-шторка есть только на узком экране");
         await page.goto("/placements");
