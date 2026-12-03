@@ -1,0 +1,12 @@
+.env
+**/bin/
+**/obj/
+.vs/
+TestResults/
+.dev/
+src/Stowage.Service/wwwroot/
+web/node_modules/
+web/dist/
+.claude/
+web/test-results/
+web/playwright-report/

@@ -1,0 +1,26 @@
+name: stowage-smoke
+
+services:
+  transmission:
+    image: lscr.io/linuxserver/transmission:${TRANSMISSION_TAG:?set TRANSMISSION_TAG}
+    environment:
+      PUID: ${PUID:?set PUID}
+      PGID: ${PGID:?set PGID}
+      TZ: Etc/UTC
+      USER: smoke
+      PASS: smoke-pass
+    volumes:
+      - ${SMOKE_DIR:?set SMOKE_DIR}/lib/Downloads:/downloads
+      - ${SMOKE_DIR:?set SMOKE_DIR}/config:/config
+
+  stowage:
+    image: ${STOWAGE_IMAGE:?set STOWAGE_IMAGE}
+    environment:
+      PUID: ${PUID:?set PUID}
+      PGID: ${PGID:?set PGID}
+      STOWAGE_ADMIN_PASSWORD: smoke-admin
+    ports:
+      - "127.0.0.1:18095:8080"
+    volumes:
+      - ${SMOKE_DIR:?set SMOKE_DIR}/lib:/data
+      - ${SMOKE_DIR:?set SMOKE_DIR}/state:/state

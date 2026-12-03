@@ -1,0 +1,16 @@
+{
+  "profiles": {
+    "Stowage.Service": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://localhost:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "STOWAGE_ADMIN_PASSWORD": "dev",
+        "STOWAGE_DATA_ROOT": "./.dev/data",
+        "STOWAGE_STATE_DIR": "./.dev/state"
+      }
+    }
+  }
+}

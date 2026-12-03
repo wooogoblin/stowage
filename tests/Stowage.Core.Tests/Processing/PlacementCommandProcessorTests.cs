@@ -1,0 +1,250 @@
+using Stowage.Core.Journal;
+using Stowage.Core.Placements;
+using Stowage.Core.Settings;
+using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Torrents;
+
+namespace Stowage.Core.Tests.Processing {
+    [TestFixture]
+    public class PlacementCommandProcessorTests {
+        const string EpisodeName = "Severance.S02E03.1080p.WEB-DL.mkv";
+        const string Source = "VIDEO/Downloads/Severance.S02E03.1080p.WEB-DL.mkv";
+        const string Destination = "VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv";
+        const string SecondDestination = "VIDEO/Series/Severance/Season 02/Severance.S02E04.1080p.WEB-DL.mkv";
+        const long Length = 2 * TorrentBuilder.GiB;
+
+        static TorrentDto Episode() {
+            return TorrentBuilder.Create(EpisodeName).WithFile(EpisodeName, Length).Build();
+        }
+
+        static TorrentDto Season() {
+            return TorrentBuilder.Create("Severance.S02.1080p.WEB-DL")
+                .WithFile("Severance.S02.1080p.WEB-DL/Severance.S02E03.1080p.WEB-DL.mkv", Length)
+                .WithFile("Severance.S02.1080p.WEB-DL/Severance.S02E04.1080p.WEB-DL.mkv", Length)
+                .Build();
+        }
+
+        static TorrentDto Documentary() {
+            return TorrentBuilder.Create("Documentary.Collection")
+                .WithFile("Documentary.Collection/Part1.mkv", 3 * TorrentBuilder.GiB)
+                .WithFile("Documentary.Collection/Part2.mkv", 3 * TorrentBuilder.GiB)
+                .Build();
+        }
+
+        static async Task<(ProcessingHarness Harness, Placement Placement)> CreateAsync(ProcessingMode mode, TorrentDto torrent) {
+            ProcessingHarness harness = new(mode);
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            return (harness, placement);
+        }
+
+        [Test]
+        public async Task ProcessAsync_ApproveWithUnchangedPlan_AppliesPlan_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source, Destination }));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] { "Найдена раздача", "Начата раскладка", "Разложено файлов: 1, пропущено: 0" }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_ApproveWithChangedPlan_SavesNewPlanWithoutApplying_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+            StowageSettings changed = TestSettings.WithCategory(harness.Settings, "Сериалы", c => c with { Destination = "VIDEO/TV" });
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve, null, changed);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(placement.DestinationRoot, Is.EqualTo("VIDEO/TV"));
+            Assert.That(
+                placement.Files.Select(f => (f.Destination, f.State)),
+                Is.EqualTo(new[] { ("VIDEO/TV/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv", PlacementFileState.Pending) }));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] { "Найдена раздача", "План изменился, подтвердите заново" }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_ApproveInDryRun_IsRejectedAsUnavailable_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.DryRun, Episode());
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] { "Найдена раздача", "Действие «Разложить» больше недоступно" }));
+            Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Warning));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_CommandForVanishedTorrent_IsDroppedWithWarning_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+            harness.Torrents.Clear();
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] { "Найдена раздача", "Раздачи больше нет в Transmission, действие «Разложить» отменено" }));
+            Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Warning));
+        }
+
+        [Test]
+        public void ProcessAsync_CommandForUnknownPlacement_IsIgnored_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Approval);
+
+            Assert.DoesNotThrowAsync(() => harness.CommandProcessor.ProcessAsync(
+                new PlacementCommand(Guid.NewGuid(), PlacementCommandKind.Approve, null),
+                [],
+                harness.Settings,
+                CancellationToken.None));
+
+            Assert.That(harness.Journal.Entries, Is.Empty);
+        }
+
+        [Test]
+        public async Task ProcessAsync_AssignCategoryInApprovalMode_ReplansWithoutApplying_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Documentary());
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Unclassified));
+            Guid movies = TestSettings.Category(harness.Settings, "Фильмы").Id;
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.AssignCategory, movies);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(placement.ManualCategoryId, Is.EqualTo(movies));
+            Assert.That(placement.CategoryId, Is.EqualTo(movies));
+            Assert.That(placement.Reason, Is.EqualTo("Категория выбрана вручную"));
+            Assert.That(placement.Error, Is.Null);
+            Assert.That(
+                placement.Files.Select(f => f.Destination),
+                Is.EqualTo(new[] {
+                    "VIDEO/Movies/Documentary.Collection/Part1.mkv",
+                    "VIDEO/Movies/Documentary.Collection/Part2.mkv"
+                }));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] { "Найдена раздача", "Категория выбрана вручную: Фильмы" }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_AssignCategoryInAutomaticMode_AppliesPlan_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Automatic, Documentary());
+            Guid movies = TestSettings.Category(harness.Settings, "Фильмы").Id;
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.AssignCategory, movies);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] {
+                    "Найдена раздача",
+                    "Категория выбрана вручную: Фильмы",
+                    "Начата раскладка",
+                    "Разложено файлов: 2, пропущено: 0"
+                }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_AssignUnknownCategory_IsRejectedAsUnavailable_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Documentary());
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.AssignCategory, Guid.NewGuid());
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Unclassified));
+            Assert.That(placement.ManualCategoryId, Is.Null);
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] { "Найдена раздача", "Действие «Выбрать категорию» больше недоступно" }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_RetryFailedPlacementWithoutFilesOnDisk_ResetsErrorAndReplans_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+            harness.FileSystem.AddFile(Destination, 1234);
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
+            harness.FileSystem.DeleteFile(Destination);
+            Guid oldFileId = placement.Files.Single().Id;
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Retry);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(placement.Error, Is.Null);
+            Assert.That(placement.Files.Single().State, Is.EqualTo(PlacementFileState.Pending));
+            Assert.That(placement.Files.Single().Id, Is.Not.EqualTo(oldFileId));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_RetryFailedPlacementWithInstalledFiles_ContinuesApplying_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Season());
+            harness.FileSystem.AddFile(SecondDestination, 1234);
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
+            Assert.That(
+                placement.Files.Select(f => f.State),
+                Is.EqualTo(new[] { PlacementFileState.Installed, PlacementFileState.Pending }));
+            harness.FileSystem.DeleteFile(SecondDestination);
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Retry);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.Null);
+            Assert.That(placement.Files.Select(f => f.State), Is.All.EqualTo(PlacementFileState.Installed));
+            Assert.That(harness.FileSystem.FileExists(SecondDestination), Is.True);
+            Assert.That(harness.FileSystem.Calls.Count(c => c.StartsWith("CreateHardLink")), Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task ProcessAsync_Ignore_MarksPlacementIgnored_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+            harness.Time.Advance(TimeSpan.FromMinutes(5));
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Ignore);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Ignored));
+            Assert.That(placement.UpdatedAt, Is.EqualTo(harness.Time.GetUtcNow()));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] { "Найдена раздача", "Раздача пропущена вручную" }));
+            Assert.That(harness.Placements.SaveCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task ProcessAsync_RollbackOfDonePlacement_RemovesLibraryFiles_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Rollback);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.RolledBack));
+            Assert.That(placement.Files.Single().State, Is.EqualTo(PlacementFileState.RolledBack));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Откат выполнен"));
+        }
+
+        [Test]
+        public async Task ProcessAsync_RollbackWhenSourceIsGone_FailsPlacementAndKeepsLibraryFile_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+            harness.FileSystem.DeleteFile(Source);
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Rollback);
+
+            string error = $"Источник удалён, откат уничтожил бы единственную копию: {Source}";
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
+            Assert.That(placement.Error, Is.EqualTo(error));
+            Assert.That(harness.FileSystem.FileExists(Destination), Is.True);
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo($"Откат не выполнен: {error}"));
+            Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Error));
+        }
+    }
+}

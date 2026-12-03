@@ -1,0 +1,239 @@
+<template>
+    <div v-if="placements.detailLoading && !detail" class="q-pa-md text-grey-7">Загружаю…</div>
+    <div v-else-if="detail" class="column no-wrap full-height">
+        <div class="q-pa-md row items-start no-wrap">
+            <div class="col">
+                <div class="text-h6 wrap-path">{{ detail.torrentName }}</div>
+                <div class="q-mt-xs">
+                    <StatusBadge :status="detail.status" />
+                    <q-badge v-if="detail.queuedCommand" outline color="primary" class="q-ml-xs">
+                        В очереди:
+                        {{ commandTexts[detail.queuedCommand].label }}
+                    </q-badge>
+                </div>
+            </div>
+            <q-btn
+                flat
+                round
+                dense
+                icon="sym_o_close"
+                aria-label="Закрыть детали"
+                @click="$emit('close')"
+            />
+        </div>
+        <div class="q-px-md q-pb-sm">
+            <div class="text-body2">{{ detail.reason }}</div>
+            <div v-if="detail.destinationRoot" class="text-caption mono wrap-path q-mt-xs">
+                {{ detail.destinationRoot }}
+            </div>
+            <q-banner
+                v-if="detail.error && detail.error !== detail.reason"
+                dense
+                rounded
+                class="bg-negative text-white q-mt-sm"
+            >
+                {{ detail.error }}
+            </q-banner>
+        </div>
+        <div class="q-px-md q-pb-md">
+            <div class="row q-gutter-sm">
+                <q-btn
+                    v-for="kind in buttonActions"
+                    :key="kind"
+                    unelevated
+                    no-caps
+                    :color="
+                        kind === 'Approve'
+                            ? 'primary'
+                            : kind === 'Rollback'
+                              ? 'negative'
+                              : undefined
+                    "
+                    :outline="kind !== 'Approve'"
+                    :label="commandTexts[kind].label"
+                    @click="run(kind)"
+                />
+            </div>
+            <div v-if="canAssign" class="q-mt-md">
+                <q-select
+                    v-model="chosenCategoryId"
+                    dense
+                    outlined
+                    emit-value
+                    map-options
+                    label="Категория"
+                    :options="categoryOptions"
+                />
+                <q-btn
+                    unelevated
+                    no-caps
+                    color="primary"
+                    class="q-mt-sm"
+                    label="Выбрать категорию"
+                    :disable="!chosenCategoryId || chosenCategoryId === detail.categoryId"
+                    @click="assign"
+                />
+            </div>
+        </div>
+        <q-tabs v-model="tab" dense align="left" active-color="primary">
+            <q-tab name="plan" no-caps label="План" />
+            <q-tab name="history" no-caps label="История" />
+        </q-tabs>
+        <q-separator />
+        <q-tab-panels v-model="tab" animated class="col bg-transparent">
+            <q-tab-panel name="plan">
+                <div
+                    v-if="chosenCategoryId && chosenCategoryId !== detail.categoryId"
+                    class="q-mb-sm"
+                >
+                    <div class="text-caption q-mb-xs">
+                        Предпросмотр плана для категории «{{ chosenCategoryName }}». Пока ничего не
+                        применено.
+                    </div>
+                    <div v-if="previewLoading" class="text-grey-7">Строю план…</div>
+                    <div v-else-if="previewError" class="text-negative">
+                        {{ previewError }}
+                    </div>
+                    <PlanTable
+                        v-else-if="preview?.plan"
+                        :files="preview.plan.files"
+                        :skipped="preview.plan.skippedFiles"
+                        :error="preview.plan.error"
+                    />
+                    <div v-else class="text-grey-7">План для этой категории не построен.</div>
+                </div>
+                <PlanTable v-else show-state :files="detail.files" :skipped="detail.skippedFiles" />
+            </q-tab-panel>
+            <q-tab-panel name="history">
+                <div v-if="detail.journal.length === 0" class="text-grey-7">
+                    Записей по этой раздаче пока нет.
+                </div>
+                <q-list v-else dense separator>
+                    <q-item v-for="entry in detail.journal" :key="entry.id">
+                        <q-item-section side top>
+                            <q-badge
+                                :color="journalLevelTexts[entry.level].color"
+                                :text-color="entry.level === 'Error' ? 'white' : 'black'"
+                                :label="journalLevelTexts[entry.level].label"
+                            />
+                        </q-item-section>
+                        <q-item-section>
+                            <q-item-label class="wrap-path">{{ entry.message }}</q-item-label>
+                            <q-item-label caption class="tabular">{{
+                                formatDateTime(entry.time)
+                            }}</q-item-label>
+                        </q-item-section>
+                    </q-item>
+                </q-list>
+            </q-tab-panel>
+        </q-tab-panels>
+    </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from "vue";
+import { Dialog } from "quasar";
+import { ApiError } from "@/api/client";
+import { previewApi } from "@/api/preview";
+import type { PlacementCommandKind, PreviewResultDto } from "@/api/types";
+import { usePlacementsStore } from "@/stores/placements";
+import { useSettingsStore } from "@/stores/settings";
+import { commandTexts } from "@/texts/commandTexts";
+import { journalLevelTexts } from "@/texts/journalLevelTexts";
+import { formatDateTime } from "@/utils/formatDateTime";
+import { fileForms, plural } from "@/utils/plural";
+import PlanTable from "./PlanTable.vue";
+import StatusBadge from "./StatusBadge.vue";
+
+defineEmits<{ close: [] }>();
+
+const placements = usePlacementsStore();
+const settings = useSettingsStore();
+const tab = ref("plan");
+const chosenCategoryId = ref<string | null>(null);
+const preview = ref<PreviewResultDto | null>(null);
+const previewLoading = ref(false);
+const previewError = ref<string | null>(null);
+let controller: AbortController | null = null;
+
+const detail = computed(() => placements.detail);
+const canAssign = computed(() => !!detail.value?.availableActions.includes("AssignCategory"));
+const buttonActions = computed(
+    () => detail.value?.availableActions.filter(kind => kind !== "AssignCategory") ?? []
+);
+const categoryOptions = computed(
+    () =>
+        settings.saved?.categories.map(category => ({
+            label: category.name,
+            value: category.id,
+        })) ?? []
+);
+const chosenCategoryName = computed(
+    () => categoryOptions.value.find(option => option.value === chosenCategoryId.value)?.label ?? ""
+);
+
+watch(
+    () => detail.value?.id,
+    () => {
+        chosenCategoryId.value = null;
+        preview.value = null;
+        tab.value = "plan";
+    }
+);
+
+watch(chosenCategoryId, async categoryId => {
+    controller?.abort();
+    preview.value = null;
+    previewError.value = null;
+    if (!categoryId || !detail.value || categoryId === detail.value.categoryId) {
+        return;
+    }
+    const current = new AbortController();
+    controller = current;
+    previewLoading.value = true;
+    try {
+        preview.value = await previewApi.preview(
+            { placementId: detail.value.id, categoryId },
+            current.signal
+        );
+        previewLoading.value = false;
+    } catch (e) {
+        if (current.signal.aborted) {
+            return;
+        }
+        previewError.value = e instanceof ApiError ? e.message : "Не удалось построить план";
+        previewLoading.value = false;
+    }
+});
+
+async function assign(): Promise<void> {
+    if (!detail.value || !chosenCategoryId.value) {
+        return;
+    }
+    if (await placements.sendCommand(detail.value.id, "AssignCategory", chosenCategoryId.value)) {
+        chosenCategoryId.value = null;
+    }
+}
+
+function run(kind: PlacementCommandKind): void {
+    const current = detail.value;
+    if (!current) {
+        return;
+    }
+    if (kind === "Rollback") {
+        const count = current.files.filter(
+            file => file.state === "Installed" || file.state === "Staged"
+        ).length;
+        Dialog.create({
+            color: "primary",
+            title: "Откатить раскладку",
+            message: `Убрать ${plural(count, fileForms)} из библиотеки? Исходные файлы в загрузках не трогаются.`,
+            cancel: { label: "Отмена", flat: true, noCaps: true },
+            ok: { label: "Откатить", color: "negative", noCaps: true },
+            persistent: true,
+        }).onOk(() => void placements.sendCommand(current.id, kind));
+        return;
+    }
+    void placements.sendCommand(current.id, kind);
+}
+</script>
