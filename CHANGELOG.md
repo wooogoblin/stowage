@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-03
+
 ### Added
 
 - Login attempts are logged with the client address (`Failed login from <ip>`), so fail2ban or CrowdSec can act on them.
