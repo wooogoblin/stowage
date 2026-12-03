@@ -8,8 +8,8 @@ import type {
     PlacementSummaryDto,
     ProcessingMode,
 } from "@/api/types";
-import { commandTexts } from "@/texts/commandTexts";
 import { placementStatuses } from "@/api/types";
+import { i18n } from "@/i18n";
 import { type PlacementFilterKey, statusesForFilter } from "@/utils/placementFilters";
 import { notifyError, notifySuccess } from "@/utils/notify";
 
@@ -94,7 +94,7 @@ export const usePlacementsStore = defineStore("placements", () => {
     ): Promise<boolean> {
         try {
             await placementsApi.command(id, { kind, categoryId });
-            notifySuccess(commandTexts[kind].notice);
+            notifySuccess(i18n.global.t(`command.${kind}.notice`));
             await refresh();
             return true;
         } catch (e) {
@@ -106,7 +106,7 @@ export const usePlacementsStore = defineStore("placements", () => {
     async function approveAll(): Promise<void> {
         try {
             const result = await placementsApi.approveAll();
-            notifySuccess(`Поставлено в очередь: раскладка (${result.count})`);
+            notifySuccess(i18n.global.t("command.approveAllNotice", { count: result.count }));
             await refresh();
         } catch (e) {
             notifyError(e);

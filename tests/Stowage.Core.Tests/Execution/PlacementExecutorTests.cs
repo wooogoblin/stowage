@@ -3,6 +3,7 @@ using Stowage.Core.Execution;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Tests.Execution {
     [TestFixture]
@@ -139,7 +140,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Путь уже занят: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.DestinationBusy, ("path", Destination))));
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Pending));
             Assert.That(fileSystem.GetFingerprint(Destination)!.Length, Is.EqualTo(1234));
             Assert.That(repository.SavedFiles, Is.Empty);
@@ -222,7 +223,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Исходный файл отсутствует или изменился: {Source}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.SourceMissing, ("path", Source))));
         }
 
         [Test]
@@ -234,7 +235,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Исходный файл отсутствует или изменился: {Source}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.SourceMissing, ("path", Source))));
             Assert.That(fileSystem.Calls.Any(c => c.StartsWith("CreateHardLink")), Is.False);
         }
 
@@ -250,7 +251,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Исходный файл изменился во время раскладки: {Source}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.SourceChangedDuringApply, ("path", Source))));
             Assert.That(fileSystem.Paths, Is.EqualTo(new[] { Source }));
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Pending));
             Assert.That(repository.SavedFiles, Is.Empty);
@@ -322,7 +323,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Путь уже занят: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.DestinationBusy, ("path", Destination))));
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Staged));
             Assert.That(fileSystem.FileExists(temp), Is.True);
         }
@@ -347,7 +348,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Промежуточный файл потерян: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.StagedLost, ("path", Destination))));
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Staged));
         }
 
@@ -360,7 +361,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Промежуточный файл потерян: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.StagedLost, ("path", Destination))));
         }
 
         [Test]
@@ -386,7 +387,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Файл в библиотеке изменён или удалён: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.InstalledChanged, ("path", Destination))));
         }
 
         [Test]
@@ -399,7 +400,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Файл в библиотеке изменён или удалён: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.InstalledChanged, ("path", Destination))));
         }
 
         [Test]
@@ -454,7 +455,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.RollbackAsync(placement, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Файл в библиотеке изменён, откат не выполнен: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackDestinationChanged, ("path", Destination))));
             Assert.That(fileSystem.FileExists(SecondDestination), Is.True);
             Assert.That(second.State, Is.EqualTo(PlacementFileState.Installed));
             Assert.That(first.State, Is.EqualTo(PlacementFileState.Installed));
@@ -473,7 +474,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.RollbackAsync(placement, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Файл в библиотеке изменён, откат не выполнен: {Destination}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackDestinationChanged, ("path", Destination))));
             Assert.That(fileSystem.FileExists(Destination), Is.True);
             Assert.That(fileSystem.FileExists(SecondDestination), Is.False);
             Assert.That(second.State, Is.EqualTo(PlacementFileState.RolledBack));
@@ -490,7 +491,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.RollbackAsync(placement, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Источник удалён, откат уничтожил бы единственную копию: {Source}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", Source))));
             Assert.That(fileSystem.FileExists(Destination), Is.True);
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Installed));
         }
@@ -505,7 +506,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.RollbackAsync(placement, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Источник удалён, откат уничтожил бы единственную копию: {Source}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", Source))));
         }
 
         [Test]
@@ -518,7 +519,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.RollbackAsync(placement, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo("Откат невозможен: исходные файлы уже удалены из Transmission."));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackSourceRemoved)));
             Assert.That(fileSystem.FileExists(Destination), Is.True);
         }
 
@@ -547,8 +548,8 @@ namespace Stowage.Core.Tests.Execution {
             Assert.That(repository.SavedFiles, Is.Empty);
         }
 
-        [TestCase(false, "Нет места на устройстве")]
-        [TestCase(true, "Доступ запрещён")]
+        [TestCase(false, "No space left on device")]
+        [TestCase(true, "Access to the path is denied")]
         public void ApplyAsync_FileSystemFails_ThrowsPlacementExceptionWithPath_Test(bool unauthorized, string message) {
             PlacementFile file = CreateFile(0);
             Placement placement = CreatePlacement(file);
@@ -558,7 +559,7 @@ namespace Stowage.Core.Tests.Execution {
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Ошибка файловой системы ({Destination}): {message}"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.FileSystemError, ("path", Destination), ("error", message))));
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Pending));
         }
 
@@ -567,12 +568,12 @@ namespace Stowage.Core.Tests.Execution {
             PlacementFile file = CreateFile(0);
             Placement placement = CreatePlacement(file);
             await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
-            fileSystem.FailOn(nameof(ILibraryFileSystem.DeleteFile), Destination, new IOException("Диск отключён"));
+            fileSystem.FailOn(nameof(ILibraryFileSystem.DeleteFile), Destination, new IOException("Input/output error"));
 
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.RollbackAsync(placement, CancellationToken.None));
 
-            Assert.That(exception!.Message, Is.EqualTo($"Ошибка файловой системы ({Destination}): Диск отключён"));
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.FileSystemError, ("path", Destination), ("error", "Input/output error"))));
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Installed));
         }
     }

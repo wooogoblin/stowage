@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 using Stowage.Core.Cleanup;
 using Stowage.Core.Execution;
@@ -5,6 +6,7 @@ using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Processing {
@@ -17,24 +19,6 @@ namespace Stowage.Core.Processing {
         ILibraryFileSystem fileSystem,
         TimeProvider timeProvider,
         ILogger<PlacementProcessor> logger) {
-        const string FoundText = "Найдена раздача";
-        const string PlanUpdatedText = "План обновлён";
-        const string ApplyStartedText = "Начата раскладка";
-        const string ApplyDoneFormat = "Разложено файлов: {0}, пропущено: {1}";
-        const string ApplyStoppedFormat = "Раскладка остановлена: {0}";
-        const string SourceRemovedText = "Источник удалён из Transmission";
-        const string RemovalRequestedText = "Запрошено удаление раздачи из Transmission";
-        const string RemovalDeferredFormat = "Удаление отложено: {0}";
-        const string SourceFilesRemainFormat = "Раздача удалена из Transmission, исходные файлы остались: {0}";
-        const string RemovedWhileProcessingText = "Раздача удалена из Transmission во время обработки";
-        const string RemovedBeforeApplyText = "Раздача исчезла из Transmission до раскладки";
-        const string RollbackDoneText = "Откат выполнен";
-        const string RollbackFailedFormat = "Откат не выполнен: {0}";
-        const string CategoryRemovedText = "Категория удалена из настроек";
-        const string LibraryChangedFormat = "файл {0} в библиотеке изменён или удалён";
-        const string SourceChangedFormat = "исходный файл {0} изменился";
-        const string SharedFileFormat = "файл {0} используется раздачей «{1}»";
-
         public async Task ProcessAsync(
             TorrentDto torrent,
             Placement? placement,
@@ -53,7 +37,7 @@ namespace Stowage.Core.Processing {
                         timeProvider,
                         placement,
                         JournalLevel.Info,
-                        PlanUpdatedText,
+                        new LocalizedText(TextCodes.PlanUpdated),
                         cancellationToken);
                 }
             }
@@ -100,7 +84,7 @@ namespace Stowage.Core.Processing {
             CancellationToken cancellationToken) {
             Category? category = settings.Categories.FirstOrDefault(c => c.Id == placement.CategoryId);
             if(category == null) {
-                await FailAsync(placement, CategoryRemovedText, cancellationToken);
+                await FailAsync(placement, new LocalizedText(TextCodes.CategoryRemoved), cancellationToken);
                 return;
             }
 
@@ -111,10 +95,10 @@ namespace Stowage.Core.Processing {
                 timeProvider,
                 placement,
                 JournalLevel.Info,
-                ApplyStartedText,
+                new LocalizedText(TextCodes.ApplyStarted),
                 cancellationToken);
             logger.LogInformation(
-                "Раскладка {PlacementId} начата: {TorrentName}, файлов {FileCount}",
+                "Placement {PlacementId} started: {TorrentName}, {FileCount} files",
                 placement.Id,
                 placement.TorrentName,
                 placement.Files.Count);
@@ -122,7 +106,7 @@ namespace Stowage.Core.Processing {
             try {
                 await executor.ApplyAsync(placement, category.CollisionPolicy, cancellationToken);
             } catch(PlacementException ex) {
-                await FailAsync(placement, ex.Message, cancellationToken);
+                await FailAsync(placement, ex.Text, cancellationToken);
                 return;
             }
 
@@ -133,10 +117,10 @@ namespace Stowage.Core.Processing {
                 timeProvider,
                 placement,
                 JournalLevel.Info,
-                string.Format(
-                    ApplyDoneFormat,
-                    placement.Files.Count(f => f.State == PlacementFileState.Installed),
-                    placement.Files.Count(f => f.State == PlacementFileState.Skipped)),
+                new LocalizedText(
+                    TextCodes.ApplyDone,
+                    ("installed", CountFiles(placement, PlacementFileState.Installed)),
+                    ("skipped", CountFiles(placement, PlacementFileState.Skipped))),
                 cancellationToken);
 
             await CleanupAsync(placement, torrent, allTorrents, settings, cancellationToken);
@@ -149,15 +133,15 @@ namespace Stowage.Core.Processing {
                 await executor.RollbackAsync(placement, cancellationToken);
             } catch(PlacementException ex) {
                 placement.Status = PlacementStatus.Failed;
-                placement.Error = ex.Message;
+                placement.Error = ex.Text;
                 await SaveAsync(placement, cancellationToken);
                 await journalRepository.WriteAsync(
                     timeProvider,
                     placement,
                     JournalLevel.Error,
-                    string.Format(RollbackFailedFormat, ex.Message),
+                    new LocalizedText(TextCodes.RollbackFailed).With("error", ex.Text),
                     cancellationToken);
-                logger.LogWarning("Откат раскладки {PlacementId} не выполнен: {Error}", placement.Id, ex.Message);
+                logger.LogWarning("Rollback of placement {PlacementId} failed: {Error}", placement.Id, ex.Message);
                 return;
             }
 
@@ -168,9 +152,9 @@ namespace Stowage.Core.Processing {
                 timeProvider,
                 placement,
                 JournalLevel.Info,
-                RollbackDoneText,
+                new LocalizedText(TextCodes.RollbackDone),
                 cancellationToken);
-            logger.LogInformation("Откат раскладки {PlacementId} выполнен", placement.Id);
+            logger.LogInformation("Placement {PlacementId} rolled back", placement.Id);
         }
 
         public async Task HandleRemovedAsync(Placement placement, CancellationToken cancellationToken) {
@@ -180,7 +164,7 @@ namespace Stowage.Core.Processing {
                     break;
                 case PlacementStatus.Applying:
                 case PlacementStatus.RollingBack:
-                    await FailAsync(placement, RemovedWhileProcessingText, cancellationToken);
+                    await FailAsync(placement, new LocalizedText(TextCodes.RemovedWhileProcessing), cancellationToken);
                     break;
                 case PlacementStatus.Unclassified:
                 case PlacementStatus.Planned:
@@ -192,10 +176,10 @@ namespace Stowage.Core.Processing {
                             JournalLevel.Info,
                             null,
                             placement.TorrentName,
-                            RemovedBeforeApplyText),
+                            new LocalizedText(TextCodes.RemovedBeforeApply)),
                         cancellationToken);
                     logger.LogInformation(
-                        "Раздача {TorrentName} исчезла из Transmission до раскладки",
+                        "Torrent {TorrentName} disappeared from Transmission before placing",
                         placement.TorrentName);
                     break;
             }
@@ -215,10 +199,15 @@ namespace Stowage.Core.Processing {
             PlanningResult result = planner.Plan(torrent, null, settings);
             ApplyPlan(placement, result);
             await placementRepository.AddAsync(placement, cancellationToken);
-            await journalRepository.WriteAsync(timeProvider, placement, JournalLevel.Info, FoundText, cancellationToken);
+            await journalRepository.WriteAsync(
+                timeProvider,
+                placement,
+                JournalLevel.Info,
+                new LocalizedText(TextCodes.TorrentFound),
+                cancellationToken);
             await WriteWarningAsync(placement, result, cancellationToken);
             logger.LogInformation(
-                "Найдена раздача {TorrentName}: статус {Status}, файлов {FileCount}",
+                "Found torrent {TorrentName}: status {Status}, {FileCount} files",
                 placement.TorrentName,
                 placement.Status,
                 placement.Files.Count);
@@ -256,7 +245,7 @@ namespace Stowage.Core.Processing {
                 return;
             }
 
-            string? refusal = FindRefusal(placement, torrent, allTorrents, settings);
+            LocalizedText? refusal = FindRefusal(placement, torrent, allTorrents, settings);
             if(refusal != null) {
                 await DeferRemovalAsync(placement, refusal, cancellationToken);
                 return;
@@ -278,10 +267,10 @@ namespace Stowage.Core.Processing {
             } catch(TransmissionException ex) {
                 logger.LogWarning(
                     ex,
-                    "Не удалось удалить раздачу {TorrentName} из Transmission: {Error}",
+                    "Could not remove torrent {TorrentName} from Transmission: {Error}",
                     placement.TorrentName,
                     ex.Message);
-                await DeferRemovalAsync(placement, ex.Message, cancellationToken);
+                await DeferRemovalAsync(placement, ex.Text, cancellationToken);
                 return;
             }
 
@@ -289,12 +278,12 @@ namespace Stowage.Core.Processing {
                 timeProvider,
                 placement,
                 JournalLevel.Info,
-                RemovalRequestedText,
+                new LocalizedText(TextCodes.RemovalRequested),
                 cancellationToken);
-            logger.LogInformation("Запрошено удаление раздачи {TorrentName} из Transmission", placement.TorrentName);
+            logger.LogInformation("Requested removal of torrent {TorrentName} from Transmission", placement.TorrentName);
         }
 
-        async Task DeferRemovalAsync(Placement placement, string reason, CancellationToken cancellationToken) {
+        async Task DeferRemovalAsync(Placement placement, LocalizedText reason, CancellationToken cancellationToken) {
             if(placement.Error == reason) {
                 return;
             }
@@ -305,9 +294,12 @@ namespace Stowage.Core.Processing {
                 timeProvider,
                 placement,
                 JournalLevel.Warning,
-                string.Format(RemovalDeferredFormat, reason),
+                new LocalizedText(TextCodes.RemovalDeferred).With("reason", reason),
                 cancellationToken);
-            logger.LogWarning("Удаление раздачи {TorrentName} отложено: {Reason}", placement.TorrentName, reason);
+            logger.LogWarning(
+                "Removal of torrent {TorrentName} postponed: {Reason}",
+                placement.TorrentName,
+                EnglishTexts.Format(reason));
         }
 
         async Task CompleteSourceRemovalAsync(Placement placement, CancellationToken cancellationToken) {
@@ -324,9 +316,9 @@ namespace Stowage.Core.Processing {
                     timeProvider,
                     placement,
                     JournalLevel.Info,
-                    SourceRemovedText,
+                    new LocalizedText(TextCodes.SourceRemoved),
                     cancellationToken);
-                logger.LogInformation("Раздача {TorrentName} удалена из Transmission", placement.TorrentName);
+                logger.LogInformation("Torrent {TorrentName} removed from Transmission", placement.TorrentName);
                 return;
             }
 
@@ -335,15 +327,15 @@ namespace Stowage.Core.Processing {
                 timeProvider,
                 placement,
                 JournalLevel.Warning,
-                string.Format(SourceFilesRemainFormat, files),
+                new LocalizedText(TextCodes.SourceFilesRemain, ("files", files)),
                 cancellationToken);
             logger.LogWarning(
-                "Раздача {TorrentName} удалена из Transmission, исходные файлы остались: {Files}",
+                "Torrent {TorrentName} removed from Transmission, source files remain: {Files}",
                 placement.TorrentName,
                 files);
         }
 
-        async Task FailAsync(Placement placement, string error, CancellationToken cancellationToken) {
+        async Task FailAsync(Placement placement, LocalizedText error, CancellationToken cancellationToken) {
             placement.Status = PlacementStatus.Failed;
             placement.Error = error;
             await SaveAsync(placement, cancellationToken);
@@ -351,9 +343,13 @@ namespace Stowage.Core.Processing {
                 timeProvider,
                 placement,
                 JournalLevel.Error,
-                string.Format(ApplyStoppedFormat, error),
+                new LocalizedText(TextCodes.ApplyStopped).With("error", error),
                 cancellationToken);
-            logger.LogWarning("Раскладка {PlacementId} остановлена: {Error}", placement.Id, error);
+            logger.LogWarning("Placement {PlacementId} stopped: {Error}", placement.Id, EnglishTexts.Format(error));
+        }
+
+        static string CountFiles(Placement placement, PlacementFileState state) {
+            return placement.Files.Count(f => f.State == state).ToString(CultureInfo.InvariantCulture);
         }
 
         Task SaveAsync(Placement placement, CancellationToken cancellationToken) {
@@ -361,7 +357,7 @@ namespace Stowage.Core.Processing {
             return placementRepository.SaveAsync(placement, cancellationToken);
         }
 
-        string? FindRefusal(
+        LocalizedText? FindRefusal(
             Placement placement,
             TorrentDto torrent,
             IReadOnlyList<TorrentDto> allTorrents,
@@ -369,11 +365,11 @@ namespace Stowage.Core.Processing {
             foreach(PlacementFile file in placement.Files) {
                 if(file.State != PlacementFileState.Installed
                     || fileSystem.GetFingerprint(file.Destination) != file.ResultFingerprint) {
-                    return string.Format(LibraryChangedFormat, file.Destination);
+                    return new LocalizedText(TextCodes.LibraryFileChanged, ("path", file.Destination));
                 }
 
                 if(fileSystem.GetFingerprint(file.Source) != file.SourceFingerprint) {
-                    return string.Format(SourceChangedFormat, file.Source);
+                    return new LocalizedText(TextCodes.SourceFileChanged, ("path", file.Source));
                 }
             }
 
@@ -391,7 +387,7 @@ namespace Stowage.Core.Processing {
                 foreach(TorrentFileDto otherFile in other.Files) {
                     string source = sourceDir + "/" + otherFile.Path;
                     if(sources.Contains(source)) {
-                        return string.Format(SharedFileFormat, source, other.Name);
+                        return new LocalizedText(TextCodes.SharedFile, ("path", source), ("torrent", other.Name));
                     }
                 }
             }
@@ -399,14 +395,14 @@ namespace Stowage.Core.Processing {
             return null;
         }
 
-        static (PlacementStatus Status, string? Error) Derive(PlanningResult result) {
+        static (PlacementStatus Status, LocalizedText? Error) Derive(PlanningResult result) {
             return result.Plan is { Files.Count: > 0 }
                 ? (PlacementStatus.Planned, null)
                 : (PlacementStatus.Unclassified, result.Plan?.Error ?? result.Classification.Reason);
         }
 
         static bool IsChanged(Placement placement, PlanningResult result) {
-            (PlacementStatus status, string? error) = Derive(result);
+            (PlacementStatus status, LocalizedText? error) = Derive(result);
             IEnumerable<(string, string, FileAction)> planned =
                 (result.Plan?.Files ?? []).Select(f => (f.Source, f.Destination, f.Action));
             return placement.Status != status
@@ -417,7 +413,7 @@ namespace Stowage.Core.Processing {
         }
 
         static void ApplyPlan(Placement placement, PlanningResult result) {
-            (PlacementStatus status, string? error) = Derive(result);
+            (PlacementStatus status, LocalizedText? error) = Derive(result);
             PlacementPlan? plan = result.Plan;
             placement.Status = status;
             placement.Error = error;

@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Classification {
@@ -11,11 +12,11 @@ namespace Stowage.Core.Classification {
             List<TorrentFileDto> wantedFiles = torrent.Files.Where(f => f.Wanted).ToList();
             foreach(ClassificationRule rule in rules) {
                 if(rule.Enabled && IsMatch(torrent, wantedFiles, rule)) {
-                    return new ClassificationResult(rule.CategoryId, rule.Name, $"Правило «{rule.Name}»");
+                    return new ClassificationResult(rule.CategoryId, rule.Name, new LocalizedText(TextCodes.RuleMatched, ("rule", rule.Name)));
                 }
             }
 
-            return new ClassificationResult(null, null, "Ни одно правило не подошло");
+            return new ClassificationResult(null, null, new LocalizedText(TextCodes.NoRuleMatched));
         }
 
         bool IsMatch(TorrentDto torrent, IReadOnlyList<TorrentFileDto> wantedFiles, ClassificationRule rule) {
@@ -46,7 +47,7 @@ namespace Stowage.Core.Classification {
                 return regex.IsMatch(torrent.Name) || wantedFiles.Any(f => regex.IsMatch(f.Path));
             } catch(RegexMatchTimeoutException) {
                 logger.LogWarning(
-                    "Правило {RuleName} пропущено: превышено время проверки шаблона имени для раздачи {TorrentName}",
+                    "Rule {RuleName} skipped: name pattern check timed out for torrent {TorrentName}",
                     rule.Name,
                     torrent.Name);
                 return false;

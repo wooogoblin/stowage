@@ -1,5 +1,3 @@
-using Stowage.Core.Settings;
-
 namespace Stowage.Service.Controllers.Models {
-    public record ErrorResponse(IReadOnlyList<ValidationError> Errors);
+    public record ErrorResponse(IReadOnlyList<ValidationErrorResponse> Errors);
 }

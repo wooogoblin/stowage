@@ -75,13 +75,13 @@ Put `STOWAGE_ADMIN_PASSWORD=…` into the file's env field, then **Save** and **
 
 ## First run
 
-Stowage starts in dry-run mode. The *Getting started* card on the main page lists what is left to set up:
+Stowage starts in dry-run mode. The *Getting started* card on the *Downloads* page lists what is left to set up:
 
 1. **Transmission.** Enter the address of the Transmission web UI, for example `http://192.168.1.10:9091`, and the RPC login if one is set, then test the connection. If Transmission is in the same Docker network, use its container name: `http://transmission:9091`. A 401 means a wrong login. A 403 means the Transmission whitelist blocks Stowage: check `WHITELIST` and `HOST_WHITELIST` in the linuxserver image.
-2. **Downloads folder.** Enter the download path *as Transmission sees it* and the same folder *relative to the library root*. Example: Transmission mounts `…/Media/Downloads` as `/downloads`, and Stowage mounts `…/Media` as `/data`. Then `/downloads` maps to `Downloads`.
+2. **Download folder.** Enter the download path *as Transmission sees it* and the same folder *relative to the library root*. Example: Transmission mounts `…/Media/Downloads` as `/downloads`, and Stowage mounts `…/Media` as `/data`. Then `/downloads` maps to `Downloads`.
 3. **Categories.** Set a destination folder for each category you use, relative to the library root, for example `Movies`. The folder must exist.
-4. **Diagnostics.** This page checks the connection, the downloads folder and, for each category, write access and hardlinks.
-5. **Plans.** Review the plans on the main page. When they look right, switch the mode to *approval* or *automatic*.
+4. **Diagnostics.** This section of *Settings* checks the connection, the download folder and, for each category, write access and hardlinks.
+5. **Plans.** Review the plans on the *Downloads* page. When they look right, switch the mode to *Approval* or *Automatic*.
 
 From a shell you can also print the plans: `docker compose run --rm stowage plan`.
 

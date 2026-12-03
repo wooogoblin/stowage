@@ -18,27 +18,27 @@ namespace Stowage.Core.Settings {
                 new CleanupPolicy(CleanupKind.Never, null, null),
                 90,
                 [
-                    SeriesPreset(BuildCategory(SeriesId, "Сериалы", CategoryLayout.Template, true)),
-                    MoviePreset(BuildCategory(MoviesId, "Фильмы", CategoryLayout.Template, true)),
-                    MusicPreset(BuildCategory(MusicId, "Музыка", CategoryLayout.Template, false)),
-                    BookPreset(BuildCategory(BooksId, "Книги", CategoryLayout.Template, false))
+                    SeriesPreset(BuildCategory(SeriesId, "TV Shows", CategoryLayout.Template, true)),
+                    MoviePreset(BuildCategory(MoviesId, "Movies", CategoryLayout.Template, true)),
+                    MusicPreset(BuildCategory(MusicId, "Music", CategoryLayout.Template, false)),
+                    BookPreset(BuildCategory(BooksId, "Books", CategoryLayout.Template, false))
                 ],
                 [
-                    BuildLabelRule("c15dfbfa-dbda-47d6-b451-e08ae2352a8d", "Метка series", "series", SeriesId),
-                    BuildLabelRule("053d9cfe-c259-437e-a10e-030c12053786", "Метка movies", "movies", MoviesId),
-                    BuildLabelRule("b7efd771-63da-4107-a305-edfa87937ae4", "Метка music", "music", MusicId),
-                    BuildLabelRule("4d940d5a-96ba-4d3b-afa1-567d2480501d", "Метка books", "books", BooksId),
-                    BuildRule("abbce55e-413b-4c16-8379-2d295e6375db", "Музыка", MusicId, "", FileExtensions.Audio, null),
-                    BuildRule("4ccfa97f-f6ff-4a51-83bf-0e89083c95dd", "Книги", BooksId, "", FileExtensions.Books, null),
+                    BuildLabelRule("c15dfbfa-dbda-47d6-b451-e08ae2352a8d", "Label series", "series", SeriesId),
+                    BuildLabelRule("053d9cfe-c259-437e-a10e-030c12053786", "Label movies", "movies", MoviesId),
+                    BuildLabelRule("b7efd771-63da-4107-a305-edfa87937ae4", "Label music", "music", MusicId),
+                    BuildLabelRule("4d940d5a-96ba-4d3b-afa1-567d2480501d", "Label books", "books", BooksId),
+                    BuildRule("abbce55e-413b-4c16-8379-2d295e6375db", "Music", MusicId, "", FileExtensions.Audio, null),
+                    BuildRule("4ccfa97f-f6ff-4a51-83bf-0e89083c95dd", "Books", BooksId, "", FileExtensions.Books, null),
                     BuildRule(
                         "2ce29baa-73ca-4ec2-abdb-6d7566239d2a",
-                        "Сериал по номеру сезона",
+                        "TV episode by season number",
                         SeriesId,
                         EpisodeInfoParser.Pattern,
                         FileExtensions.Video,
                         null),
                     BuildRule("a4d59ac4-749c-4b52-a587-496876e49aaf", "Blu-ray", MoviesId, "(^|/)BDMV/STREAM/", [], null),
-                    BuildRule("1e53eba5-ccf0-405b-840f-abc31aad3e74", "Фильм — один видеофайл", MoviesId, "", FileExtensions.Video, 1)
+                    BuildRule("1e53eba5-ccf0-405b-840f-abc31aad3e74", "Movie — single video file", MoviesId, "", FileExtensions.Video, 1)
                 ]);
         }
 

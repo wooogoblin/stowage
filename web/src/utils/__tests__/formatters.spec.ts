@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { formatBytes } from "../formatBytes";
 import { formatDateTime } from "../formatDateTime";
 import { formatRelativeTime } from "../formatRelativeTime";
+import { withI18n } from "@/test/i18n";
+
+beforeEach(() => {
+    withI18n();
+});
 
 const nbsp = String.fromCharCode(160);
 

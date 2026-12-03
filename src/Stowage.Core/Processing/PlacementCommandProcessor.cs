@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Processing {
@@ -11,12 +12,6 @@ namespace Stowage.Core.Processing {
         PlacementProcessor placementProcessor,
         TimeProvider timeProvider,
         ILogger<PlacementCommandProcessor> logger) {
-        const string UnavailableFormat = "Действие «{0}» больше недоступно";
-        const string TorrentGoneFormat = "Раздачи больше нет в Transmission, действие «{0}» отменено";
-        const string PlanChangedText = "План изменился, подтвердите заново";
-        const string ManualCategoryFormat = "Категория выбрана вручную: {0}";
-        const string IgnoredText = "Раздача пропущена вручную";
-
         public async Task ProcessAsync(
             PlacementCommand command,
             IReadOnlyList<TorrentDto> allTorrents,
@@ -25,32 +20,44 @@ namespace Stowage.Core.Processing {
             Placement? placement = await placementRepository.FindAsync(command.PlacementId, cancellationToken);
             if(placement == null) {
                 logger.LogWarning(
-                    "Команда {Kind} отброшена: раскладка {PlacementId} не найдена",
+                    "Command {Kind} dropped: placement {PlacementId} not found",
                     command.Kind,
                     command.PlacementId);
                 return;
             }
 
-            string label = PlacementTexts.CommandLabels[command.Kind];
+            LocalizedText action = PlacementTexts.Command(command.Kind);
             Category? category = settings.Categories.FirstOrDefault(c => c.Id == command.CategoryId);
             if(!PlacementActions.GetAvailable(placement, settings.Mode).Contains(command.Kind)
                 || command.Kind == PlacementCommandKind.AssignCategory && category == null) {
-                await WriteAsync(placement, JournalLevel.Warning, string.Format(UnavailableFormat, label), cancellationToken);
+                await WriteAsync(
+                    placement,
+                    JournalLevel.Warning,
+                    new LocalizedText(TextCodes.ActionNoLongerAvailable).With("action", action),
+                    cancellationToken);
                 return;
             }
 
             TorrentDto? torrent = allTorrents.FirstOrDefault(
                 t => t.Hash == placement.TorrentHash && t.AddedAt == placement.TorrentAddedAt);
             if(torrent == null) {
-                await WriteAsync(placement, JournalLevel.Warning, string.Format(TorrentGoneFormat, label), cancellationToken);
+                await WriteAsync(
+                    placement,
+                    JournalLevel.Warning,
+                    new LocalizedText(TextCodes.TorrentGoneActionCancelled).With("action", action),
+                    cancellationToken);
                 return;
             }
 
-            logger.LogInformation("Команда {Kind} для раскладки {PlacementId}", command.Kind, placement.Id);
+            logger.LogInformation("Command {Kind} for placement {PlacementId}", command.Kind, placement.Id);
             switch(command.Kind) {
                 case PlacementCommandKind.Approve:
                     if(await placementProcessor.ReplanAsync(placement, torrent, settings, cancellationToken)) {
-                        await WriteAsync(placement, JournalLevel.Info, PlanChangedText, cancellationToken);
+                        await WriteAsync(
+                            placement,
+                            JournalLevel.Info,
+                            new LocalizedText(TextCodes.PlanChangedApproveAgain),
+                            cancellationToken);
                     } else {
                         await placementProcessor.ApplyAsync(placement, torrent, allTorrents, settings, cancellationToken);
                     }
@@ -62,7 +69,7 @@ namespace Stowage.Core.Processing {
                     await WriteAsync(
                         placement,
                         JournalLevel.Info,
-                        string.Format(ManualCategoryFormat, category.Name),
+                        new LocalizedText(TextCodes.CategoryAssigned, ("category", category.Name)),
                         cancellationToken);
                     if(placement.Status == PlacementStatus.Planned && settings.Mode == ProcessingMode.Automatic) {
                         await placementProcessor.ApplyAsync(placement, torrent, allTorrents, settings, cancellationToken);
@@ -82,7 +89,7 @@ namespace Stowage.Core.Processing {
                     placement.Error = null;
                     placement.UpdatedAt = timeProvider.GetUtcNow();
                     await placementRepository.SaveAsync(placement, cancellationToken);
-                    await WriteAsync(placement, JournalLevel.Info, IgnoredText, cancellationToken);
+                    await WriteAsync(placement, JournalLevel.Info, new LocalizedText(TextCodes.IgnoredManually), cancellationToken);
                     break;
                 case PlacementCommandKind.Rollback:
                     await placementProcessor.RollbackAsync(placement, cancellationToken);
@@ -90,7 +97,7 @@ namespace Stowage.Core.Processing {
             }
         }
 
-        Task WriteAsync(Placement placement, JournalLevel level, string message, CancellationToken cancellationToken) {
+        Task WriteAsync(Placement placement, JournalLevel level, LocalizedText message, CancellationToken cancellationToken) {
             return journalRepository.WriteAsync(timeProvider, placement, level, message, cancellationToken);
         }
     }

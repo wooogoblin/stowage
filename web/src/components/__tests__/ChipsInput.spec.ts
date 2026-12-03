@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
 import ChipsInput from "../ChipsInput.vue";
+import { withI18n } from "@/test/i18n";
 
 function mountInput(modelValue: string[]) {
     return mount(ChipsInput, {
@@ -10,7 +11,7 @@ function mountInput(modelValue: string[]) {
             label: "Расширения файлов",
             "onUpdate:modelValue": () => {},
         },
-        global: { plugins: [Quasar] },
+        global: { plugins: [Quasar, withI18n()] },
     });
 }
 

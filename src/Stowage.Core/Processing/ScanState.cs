@@ -1,8 +1,10 @@
+using Stowage.Core.Texts;
+
 namespace Stowage.Core.Processing {
     public class ScanState {
         record Snapshot(
             bool TransmissionConnected,
-            string? TransmissionError,
+            LocalizedText? TransmissionError,
             string? TransmissionVersion,
             DateTimeOffset? LastScanAt,
             DateTimeOffset? NextScanAt);
@@ -15,7 +17,7 @@ namespace Stowage.Core.Processing {
             set => Update(s => s with { TransmissionConnected = value });
         }
 
-        public string? TransmissionError {
+        public LocalizedText? TransmissionError {
             get => snapshot.TransmissionError;
             set => Update(s => s with { TransmissionError = value });
         }

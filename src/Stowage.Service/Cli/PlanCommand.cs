@@ -2,6 +2,7 @@ using Stowage.Core;
 using Stowage.Core.Facades;
 using Stowage.Core.Facades.Models;
 using Stowage.Core.Planning;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Service.Cli {
@@ -33,15 +34,15 @@ namespace Stowage.Service.Cli {
 
         public static void Print(IReadOnlyList<TorrentPlanDto> plans, TextWriter writer) {
             foreach(TorrentPlanDto torrentPlan in plans) {
-                string category = torrentPlan.CategoryName ?? "без категории";
-                writer.WriteLine($"{torrentPlan.TorrentName} → {category} ({torrentPlan.Preview.Classification.Reason})");
+                string category = torrentPlan.CategoryName ?? "no category";
+                writer.WriteLine($"{torrentPlan.TorrentName} → {category} ({EnglishTexts.Format(torrentPlan.Preview.Classification.Reason)})");
                 PlacementPlan? plan = torrentPlan.Preview.Plan;
                 if(plan == null) {
                     continue;
                 }
 
                 if(plan.Error != null) {
-                    writer.WriteLine($"  ошибка: {plan.Error}");
+                    writer.WriteLine($"  error: {EnglishTexts.Format(plan.Error)}");
                 }
 
                 foreach(PlannedFile file in plan.Files) {
@@ -49,12 +50,12 @@ namespace Stowage.Service.Cli {
                 }
 
                 foreach(SkippedFile skipped in plan.SkippedFiles) {
-                    string detail = skipped.Detail == null ? "" : $": {skipped.Detail}";
-                    writer.WriteLine($"  пропущен {skipped.Path} ({skipped.Reason}{detail})");
+                    string detail = skipped.Detail == null ? "" : $": {EnglishTexts.Format(skipped.Detail)}";
+                    writer.WriteLine($"  skipped {skipped.Path} ({skipped.Reason}{detail})");
                 }
 
                 if(plan.Warning != null) {
-                    writer.WriteLine($"  предупреждение: {plan.Warning}");
+                    writer.WriteLine($"  warning: {EnglishTexts.Format(plan.Warning)}");
                 }
             }
         }

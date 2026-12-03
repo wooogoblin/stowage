@@ -1,30 +1,32 @@
+using Stowage.Core.Texts;
+
 namespace Stowage.Core.Planning {
     public static class LibraryPathValidator {
-        public static string? Validate(string? relativePath) {
+        public static LocalizedText? Validate(string? relativePath) {
             if(string.IsNullOrEmpty(relativePath)) {
-                return "Путь не указан.";
+                return new LocalizedText(TextCodes.PathNotSet);
             }
 
             if(relativePath.Any(char.IsControl)) {
-                return $"Путь «{relativePath}» содержит недопустимые символы.";
+                return new LocalizedText(TextCodes.PathInvalidChars, ("path", relativePath));
             }
 
             foreach(string segment in relativePath.Split('/')) {
                 if(segment.Length == 0) {
-                    return $"Путь «{relativePath}» содержит пустой элемент.";
+                    return new LocalizedText(TextCodes.PathEmptySegment, ("path", relativePath));
                 }
 
                 if(segment is "." or "..") {
-                    return $"Путь «{relativePath}» содержит элемент «{segment}».";
+                    return new LocalizedText(TextCodes.PathDotSegment, ("path", relativePath), ("segment", segment));
                 }
 
                 if(OperatingSystem.IsWindows()) {
                     if(segment.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0) {
-                        return $"Путь «{relativePath}» содержит недопустимые символы.";
+                        return new LocalizedText(TextCodes.PathInvalidChars, ("path", relativePath));
                     }
 
                     if(segment[^1] is '.' or ' ') {
-                        return $"Элемент «{segment}» пути «{relativePath}» оканчивается точкой или пробелом.";
+                        return new LocalizedText(TextCodes.PathSegmentTrailingDot, ("segment", segment), ("path", relativePath));
                     }
                 }
             }

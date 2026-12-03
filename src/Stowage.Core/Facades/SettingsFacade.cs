@@ -2,11 +2,11 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Stowage.Core.Processing;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Validation;
 
 namespace Stowage.Core.Facades {
     public class SettingsFacade(ISettingsRepository settingsRepository, ScanState scanState) {
-        const string NotSettingsFormat = "Файл не является настройками Stowage: {0}";
         const string RevisionProperty = "revision";
 
         static readonly JsonSerializerOptions ExportOptions = new(StowageJson.Options) { WriteIndented = true };
@@ -46,13 +46,11 @@ namespace Stowage.Core.Facades {
             try {
                 imported = JsonSerializer.Deserialize<StowageSettings>(json, StowageJson.Options);
             } catch(JsonException ex) {
-                throw new StowageValidationException([new ValidationError("", string.Format(NotSettingsFormat, ex.Message))]);
+                throw new StowageValidationException([new ValidationError("", new LocalizedText(TextCodes.NotSettingsFile, ("error", ex.Message)))]);
             }
 
             if(imported == null) {
-                throw new StowageValidationException([
-                    new ValidationError("", string.Format(NotSettingsFormat, "документ пуст"))
-                ]);
+                throw new StowageValidationException([new ValidationError("", new LocalizedText(TextCodes.SettingsFileEmpty))]);
             }
 
             StowageSettings current = await settingsRepository.GetAsync(cancellationToken);

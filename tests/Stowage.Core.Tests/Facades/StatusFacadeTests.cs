@@ -4,6 +4,7 @@ using Stowage.Core.Placements;
 using Stowage.Core.Processing;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Tests.Facades {
     [TestFixture]
@@ -56,7 +57,7 @@ namespace Stowage.Core.Tests.Facades {
 
         [Test]
         public async Task GetAsync_TransmissionDown_ReturnsErrorAndNoScanTimes_Test() {
-            ScanState state = new() { TransmissionConnected = false, TransmissionError = "Transmission не отвечает" };
+            ScanState state = new() { TransmissionConnected = false, TransmissionError = new LocalizedText(TextCodes.TransmissionUnavailable, ("error", "Connection refused")) };
             StatusFacade facade = new(
                 new InMemorySettingsRepository(TestSettings.Create(ProcessingMode.DryRun)),
                 new InMemoryPlacementRepository(),
@@ -65,7 +66,7 @@ namespace Stowage.Core.Tests.Facades {
             StatusDto status = await facade.GetAsync(CancellationToken.None);
 
             Assert.That(status.Mode, Is.EqualTo(ProcessingMode.DryRun));
-            Assert.That(status.Transmission, Is.EqualTo(new TransmissionStatusDto(false, "Transmission не отвечает", null)));
+            Assert.That(status.Transmission, Is.EqualTo(new TransmissionStatusDto(false, new LocalizedText(TextCodes.TransmissionUnavailable, ("error", "Connection refused")), null)));
             Assert.That(status.LastScanAt, Is.Null);
             Assert.That(status.NextScanAt, Is.Null);
             Assert.That(status.Counts.Values, Is.All.EqualTo(0));

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { reactive } from "vue";
 import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
-import type { Category } from "@/api/types";
+import type { Category, ValidationError } from "@/api/types";
 import CategoryEditor from "../CategoryEditor.vue";
+import { withI18n } from "@/test/i18n";
 
 function createCategory(overrides: Partial<Category> = {}): Category {
     return reactive<Category>({
@@ -26,10 +27,10 @@ function createCategory(overrides: Partial<Category> = {}): Category {
     });
 }
 
-function mountEditor(category: Category, errors: { field: string; message: string }[] = []) {
+function mountEditor(category: Category, errors: ValidationError[] = []) {
     return mount(CategoryEditor, {
         props: { modelValue: category, errors, "onUpdate:modelValue": () => {} },
-        global: { plugins: [Quasar] },
+        global: { plugins: [Quasar, withI18n()] },
     });
 }
 
@@ -144,7 +145,12 @@ describe("CategoryEditor template block", () => {
 
     it("shows name pattern errors next to the name pattern field", () => {
         const wrapper = mountEditor(createCategory(), [
-            { field: "namePattern", message: "Регулярное выражение не компилируется: ошибка" },
+            {
+                field: "namePattern",
+                code: "patternNotCompiled",
+                args: { error: "ошибка" },
+                message: "Regular expression does not compile: ошибка",
+            },
         ]);
 
         expect(wrapper.text()).toContain("Регулярное выражение не компилируется: ошибка");

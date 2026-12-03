@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Processing {
@@ -16,8 +17,6 @@ namespace Stowage.Core.Processing {
         ScanState scanState,
         TimeProvider timeProvider,
         ILogger<ScanProcessor> logger) {
-        const string InternalErrorFormat = "Внутренняя ошибка: {0}: {1}";
-
         public async Task RunAsync(CancellationToken cancellationToken) {
             StowageSettings settings = await settingsRepository.GetAsync(cancellationToken);
             TorrentSnapshot snapshot;
@@ -25,9 +24,9 @@ namespace Stowage.Core.Processing {
                 snapshot = await transmissionClient.GetTorrentsAsync(settings.Transmission, cancellationToken);
             } catch(TransmissionException ex) {
                 scanState.TransmissionConnected = false;
-                scanState.TransmissionError = ex.Message;
+                scanState.TransmissionError = ex.Text;
                 scanState.TransmissionVersion = null;
-                logger.LogWarning("Transmission недоступен: {Error}", ex.Message);
+                logger.LogWarning("Transmission is unavailable: {Error}", ex.Message);
                 return;
             }
 
@@ -40,7 +39,7 @@ namespace Stowage.Core.Processing {
 
             foreach(PlacementCommand command in commandQueue.DequeueAll()) {
                 await GuardAsync(
-                    $"команда {command.Kind}",
+                    $"command {command.Kind}",
                     () => placementRepository.FindAsync(command.PlacementId, cancellationToken),
                     () => commandProcessor.ProcessAsync(command, torrents, settings, cancellationToken),
                     cancellationToken);
@@ -53,7 +52,7 @@ namespace Stowage.Core.Processing {
             foreach(TorrentDto torrent in torrents) {
                 byTorrent.TryGetValue((torrent.Hash, torrent.AddedAt), out Placement? placement);
                 await GuardAsync(
-                    $"раздача {torrent.Name}",
+                    $"torrent {torrent.Name}",
                     () => placementRepository.FindByTorrentAsync(torrent.Hash, torrent.AddedAt, cancellationToken),
                     () => placementProcessor.ProcessAsync(torrent, placement, torrents, settings, cancellationToken),
                     cancellationToken);
@@ -63,7 +62,7 @@ namespace Stowage.Core.Processing {
             foreach(Placement placement in placements.Where(
                 p => !present.Contains((p.TorrentHash, p.TorrentAddedAt)) && !snapshot.UnreadableIds.Contains(p.TorrentId))) {
                 await GuardAsync(
-                    $"исчезнувшая раздача {placement.TorrentName}",
+                    $"removed torrent {placement.TorrentName}",
                     () => Task.FromResult<Placement?>(placement),
                     () => placementProcessor.HandleRemovedAsync(placement, cancellationToken),
                     cancellationToken);
@@ -79,7 +78,7 @@ namespace Stowage.Core.Processing {
                     .ToHashSet(),
                 cancellationToken);
             logger.LogDebug(
-                "Очистка истории: записей журнала {JournalDeleted}, раскладок {PlacementsDeleted}",
+                "History cleanup: {JournalDeleted} journal entries, {PlacementsDeleted} placements",
                 journalDeleted,
                 placementsDeleted);
 
@@ -90,7 +89,7 @@ namespace Stowage.Core.Processing {
             try {
                 return await transmissionClient.GetVersionAsync(connection, cancellationToken);
             } catch(TransmissionException ex) {
-                logger.LogWarning("Не удалось получить версию Transmission: {Error}", ex.Message);
+                logger.LogWarning("Could not get the Transmission version: {Error}", ex.Message);
                 return null;
             }
         }
@@ -103,13 +102,13 @@ namespace Stowage.Core.Processing {
             try {
                 await action();
             } catch(Exception ex) when(ex is not OperationCanceledException) {
-                logger.LogError(ex, "Внутренняя ошибка при обработке: {Subject}", subject);
+                logger.LogError(ex, "Internal error while processing {Subject}", subject);
                 Placement? placement = await findPlacement();
                 if(placement == null) {
                     return;
                 }
 
-                string message = string.Format(InternalErrorFormat, ex.GetType().Name, ex.Message);
+                LocalizedText message = new(TextCodes.InternalError, ("type", ex.GetType().Name), ("error", ex.Message));
                 placement.Status = PlacementStatus.Failed;
                 placement.Error = message;
                 placement.UpdatedAt = timeProvider.GetUtcNow();

@@ -7,7 +7,7 @@
                     round
                     dense
                     icon="sym_o_menu"
-                    aria-label="Открыть меню"
+                    :aria-label="t('layout.openMenu')"
                     class="lt-md"
                     @click="menuOpen = !menuOpen"
                 />
@@ -18,19 +18,19 @@
                         name="sym_o_circle"
                         size="14px"
                         :color="connected ? 'positive' : 'negative'"
-                        :aria-label="
-                            connected ? 'Transmission подключён' : 'Transmission недоступен'
-                        "
+                        :aria-label="connected ? t('layout.connected') : t('layout.unavailable')"
                     />
                     <q-tooltip>{{ connectionTooltip }}</q-tooltip>
                 </span>
-                <span class="gt-sm tabular q-mr-md">Последняя проверка: {{ lastScan }}</span>
+                <span class="gt-sm tabular q-mr-md">{{
+                    t("layout.lastScan", { time: lastScan })
+                }}</span>
                 <q-btn
                     flat
                     no-caps
                     dense
                     icon="sym_o_refresh"
-                    label="Проверить сейчас"
+                    :label="t('layout.scanNow')"
                     class="gt-xs"
                     @click="status.scanNow()"
                 />
@@ -39,16 +39,24 @@
                     round
                     dense
                     icon="sym_o_refresh"
-                    aria-label="Проверить сейчас"
+                    :aria-label="t('layout.scanNow')"
                     class="lt-sm"
                     @click="status.scanNow()"
                 />
-                <q-btn flat round dense icon="sym_o_logout" aria-label="Выйти" @click="logout" />
+                <LanguageSwitch />
+                <q-btn
+                    flat
+                    round
+                    dense
+                    icon="sym_o_logout"
+                    :aria-label="t('layout.logout')"
+                    @click="logout"
+                />
             </q-toolbar>
             <q-banner v-if="status.status?.mode === 'DryRun'" dense class="bg-warning text-black">
-                Пробный режим: Stowage только строит планы и ничего не меняет на диске.
+                {{ t("layout.dryRunBanner") }}
                 <router-link :to="{ name: 'settings' }" class="text-black text-weight-medium">
-                    Включить раскладку →
+                    {{ t("layout.enablePlacing") }}
                 </router-link>
             </q-banner>
             <q-resize-observer @resize="size => (headerHeight = size.height)" />
@@ -76,7 +84,7 @@
                     <q-item-section>{{ item.label }}</q-item-section>
                     <q-item-section v-if="item.badge" side>
                         <q-badge color="warning" text-color="black" :label="item.badge">
-                            <q-tooltip>Нужно внимание</q-tooltip>
+                            <q-tooltip>{{ t("layout.needsAttention") }}</q-tooltip>
                         </q-badge>
                     </q-item-section>
                     <q-item-section v-else-if="item.dirty" side>
@@ -84,7 +92,7 @@
                             name="sym_o_circle"
                             size="10px"
                             color="warning"
-                            aria-label="Есть несохранённые изменения"
+                            :aria-label="t('layout.unsaved')"
                         />
                     </q-item-section>
                 </q-item>
@@ -103,9 +111,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 import { useQuasar } from "quasar";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { healthApi } from "@/api/health";
+import LanguageSwitch from "@/components/LanguageSwitch.vue";
 import ModeBadge from "@/components/ModeBadge.vue";
+import { localize } from "@/i18n";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
 import { useStatusStore } from "@/stores/status";
@@ -116,6 +127,7 @@ const settings = useSettingsStore();
 const auth = useAuthStore();
 const router = useRouter();
 const $q = useQuasar();
+const { t } = useI18n();
 const menuBreakpoint = 1000;
 const menuOpen = ref(false);
 const headerHeight = ref(50);
@@ -127,46 +139,49 @@ const connected = computed(() => status.status?.transmission.connected ?? false)
 const connectionTooltip = computed(() => {
     const transmission = status.status?.transmission;
     if (!transmission) {
-        return "Связь с Transmission ещё не проверена";
+        return t("layout.notChecked");
     }
-    return transmission.connected
-        ? `Transmission подключён, версия ${transmission.version ?? "неизвестна"}`
-        : (transmission.error ?? "Transmission недоступен");
+    if (transmission.connected) {
+        return t("layout.connectedVersion", {
+            version: transmission.version ?? t("layout.versionUnknown"),
+        });
+    }
+    return transmission.error ? localize(transmission.error) : t("layout.unavailable");
 });
 const lastScan = computed(() => formatRelativeTime(status.status?.lastScanAt ?? null, now.value));
 
 const navItems = computed(() => [
     {
         name: "placements",
-        label: "Раздачи",
+        label: t("nav.placements"),
         icon: "sym_o_inventory_2",
         badge: status.attentionCount > 0 ? status.attentionCount : null,
         dirty: false,
     },
     {
         name: "categories",
-        label: "Категории",
+        label: t("nav.categories"),
         icon: "sym_o_folder_copy",
         badge: null,
         dirty: settings.isDirty,
     },
     {
         name: "rules",
-        label: "Правила",
+        label: t("nav.rules"),
         icon: "sym_o_rule",
         badge: null,
         dirty: settings.isDirty,
     },
     {
         name: "journal",
-        label: "Журнал",
+        label: t("nav.journal"),
         icon: "sym_o_history",
         badge: null,
         dirty: false,
     },
     {
         name: "settings",
-        label: "Настройки",
+        label: t("nav.settings"),
         icon: "sym_o_settings",
         badge: null,
         dirty: settings.isDirty,

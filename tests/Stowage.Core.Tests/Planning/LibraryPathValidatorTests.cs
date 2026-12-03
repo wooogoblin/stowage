@@ -1,4 +1,5 @@
 using Stowage.Core.Planning;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Tests.Planning {
     [TestFixture]
@@ -11,18 +12,32 @@ namespace Stowage.Core.Tests.Planning {
             Assert.That(LibraryPathValidator.Validate(path), Is.Null);
         }
 
-        [TestCase("", "Путь не указан.")]
-        [TestCase(null, "Путь не указан.")]
-        [TestCase("a/../b", "Путь «a/../b» содержит элемент «..».")]
-        [TestCase("../b", "Путь «../b» содержит элемент «..».")]
-        [TestCase("a/./b", "Путь «a/./b» содержит элемент «.».")]
-        [TestCase("a//b", "Путь «a//b» содержит пустой элемент.")]
-        [TestCase("/a/b", "Путь «/a/b» содержит пустой элемент.")]
-        [TestCase("a/b/", "Путь «a/b/» содержит пустой элемент.")]
-        [TestCase("a/b\tc", "Путь «a/b\tc» содержит недопустимые символы.")]
-        [TestCase("a/b\u0000c", "Путь «a/b\u0000c» содержит недопустимые символы.")]
-        public void Validate_IncorrectPath_ReturnsError_Test(string? path, string expected) {
-            Assert.That(LibraryPathValidator.Validate(path), Is.EqualTo(expected));
+        [TestCase("")]
+        [TestCase(null)]
+        public void Validate_EmptyPath_ReturnsPathNotSet_Test(string? path) {
+            Assert.That(LibraryPathValidator.Validate(path), Is.EqualTo(new LocalizedText(TextCodes.PathNotSet)));
+        }
+
+        [TestCase("a/../b", "..")]
+        [TestCase("../b", "..")]
+        [TestCase("a/./b", ".")]
+        public void Validate_DotSegment_ReturnsPathDotSegment_Test(string path, string segment) {
+            Assert.That(
+                LibraryPathValidator.Validate(path),
+                Is.EqualTo(new LocalizedText(TextCodes.PathDotSegment, ("path", path), ("segment", segment))));
+        }
+
+        [TestCase("a//b")]
+        [TestCase("/a/b")]
+        [TestCase("a/b/")]
+        public void Validate_EmptySegment_ReturnsPathEmptySegment_Test(string path) {
+            Assert.That(LibraryPathValidator.Validate(path), Is.EqualTo(new LocalizedText(TextCodes.PathEmptySegment, ("path", path))));
+        }
+
+        [TestCase("a/b\tc")]
+        [TestCase("a/b\u0000c")]
+        public void Validate_ControlCharacters_ReturnsPathInvalidChars_Test(string path) {
+            Assert.That(LibraryPathValidator.Validate(path), Is.EqualTo(new LocalizedText(TextCodes.PathInvalidChars, ("path", path))));
         }
 
         [Platform("Linux")]
@@ -35,13 +50,20 @@ namespace Stowage.Core.Tests.Planning {
         }
 
         [Platform("Win")]
-        [TestCase("Show: Season 1/ep.mkv", "Путь «Show: Season 1/ep.mkv» содержит недопустимые символы.")]
-        [TestCase("a/b?c", "Путь «a/b?c» содержит недопустимые символы.")]
-        [TestCase("a\\b", "Путь «a\\b» содержит недопустимые символы.")]
-        [TestCase("a/name.", "Элемент «name.» пути «a/name.» оканчивается точкой или пробелом.")]
-        [TestCase("a/name ", "Элемент «name » пути «a/name » оканчивается точкой или пробелом.")]
-        public void Validate_WindowsSpecificCharacters_ReturnsError_Test(string path, string expected) {
-            Assert.That(LibraryPathValidator.Validate(path), Is.EqualTo(expected));
+        [TestCase("Show: Season 1/ep.mkv")]
+        [TestCase("a/b?c")]
+        [TestCase("a\\b")]
+        public void Validate_WindowsInvalidCharacters_ReturnsPathInvalidChars_Test(string path) {
+            Assert.That(LibraryPathValidator.Validate(path), Is.EqualTo(new LocalizedText(TextCodes.PathInvalidChars, ("path", path))));
+        }
+
+        [Platform("Win")]
+        [TestCase("a/name.", "name.")]
+        [TestCase("a/name ", "name ")]
+        public void Validate_WindowsTrailingDotOrSpace_ReturnsPathSegmentTrailingDot_Test(string path, string segment) {
+            Assert.That(
+                LibraryPathValidator.Validate(path),
+                Is.EqualTo(new LocalizedText(TextCodes.PathSegmentTrailingDot, ("segment", segment), ("path", path))));
         }
     }
 }

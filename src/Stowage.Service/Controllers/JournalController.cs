@@ -14,9 +14,10 @@ namespace Stowage.Service.Controllers {
             Guid? placementId,
             JournalLevel? minLevel,
             string? search,
+            [FromQuery] string[]? codes,
             CancellationToken cancellationToken,
             [Range(1, 1000)] int limit = 200) {
-            return Ok(await facade.GetAsync(new JournalFilter(placementId, minLevel, search, limit), cancellationToken));
+            return Ok(await facade.GetAsync(new JournalFilter(placementId, minLevel, search, limit, codes), cancellationToken));
         }
     }
 }

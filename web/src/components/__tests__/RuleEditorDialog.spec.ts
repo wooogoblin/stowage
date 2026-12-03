@@ -3,6 +3,7 @@ import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
 import type { Category, ClassificationRule } from "@/api/types";
 import RuleEditorDialog from "../RuleEditorDialog.vue";
+import { withI18n } from "@/test/i18n";
 
 const series: Category = {
     id: "0b1e0b8f-6a52-4d4f-9d7e-2c1b1d7a5c01",
@@ -48,7 +49,7 @@ function mountDialog(initial: ClassificationRule) {
             errors: [],
         },
         global: {
-            plugins: [Quasar],
+            plugins: [Quasar, withI18n()],
             stubs: { QDialog: { template: "<div><slot /></div>" } },
         },
     });

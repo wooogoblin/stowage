@@ -6,7 +6,7 @@ import type { CategoryDiagnosticsDto, DiagnosticsDto } from "@/api/types";
 export const useDiagnosticsStore = defineStore("diagnostics", () => {
     const diagnostics = ref<DiagnosticsDto | null>(null);
     const loading = ref(false);
-    const error = ref<string | null>(null);
+    const error = ref<unknown>(null);
 
     async function load(): Promise<void> {
         loading.value = true;
@@ -14,7 +14,7 @@ export const useDiagnosticsStore = defineStore("diagnostics", () => {
             diagnostics.value = await diagnosticsApi.get();
             error.value = null;
         } catch (e) {
-            error.value = e instanceof Error ? e.message : "Не удалось выполнить проверки";
+            error.value = e;
         } finally {
             loading.value = false;
         }

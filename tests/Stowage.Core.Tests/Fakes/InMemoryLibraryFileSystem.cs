@@ -41,7 +41,7 @@ namespace Stowage.Core.Tests.Fakes {
         }
 
         public void FailOn(string operation, string path, Exception? exception = null) {
-            failures.Add((operation, path, exception ?? new IOException($"Сбой {operation}: {path}")));
+            failures.Add((operation, path, exception ?? new IOException($"{operation} failed: {path}")));
         }
 
         public void AfterOperation(string operation, Action action) {
@@ -72,7 +72,7 @@ namespace Stowage.Core.Tests.Fakes {
             FileEntry entry = GetExisting(source);
             RequireDirectory(destination);
             if(files.ContainsKey(destination)) {
-                throw new IOException($"Файл уже существует: {destination}");
+                throw new IOException($"File already exists: {destination}");
             }
 
             files[destination] = entry;
@@ -85,7 +85,7 @@ namespace Stowage.Core.Tests.Fakes {
             FileEntry entry = GetExisting(source);
             RequireDirectory(destination);
             if(files.ContainsKey(destination)) {
-                throw new IOException($"Файл уже существует: {destination}");
+                throw new IOException($"File already exists: {destination}");
             }
 
             files[destination] = entry with { InodeId = nextInodeId++ };
@@ -99,7 +99,7 @@ namespace Stowage.Core.Tests.Fakes {
             FileEntry entry = GetExisting(source);
             RequireDirectory(destination);
             if(files.ContainsKey(destination)) {
-                throw new IOException($"Файл уже существует: {destination}");
+                throw new IOException($"File already exists: {destination}");
             }
 
             files.Remove(source);
@@ -158,12 +158,12 @@ namespace Stowage.Core.Tests.Fakes {
         FileEntry GetExisting(string path) {
             return files.TryGetValue(path, out FileEntry? entry)
                 ? entry
-                : throw new FileNotFoundException($"Файл не найден: {path}");
+                : throw new FileNotFoundException($"File not found: {path}");
         }
 
         void RequireDirectory(string path) {
             if(!directories.Contains(DirectoryOf(path))) {
-                throw new DirectoryNotFoundException($"Каталог не найден: {DirectoryOf(path)}");
+                throw new DirectoryNotFoundException($"Directory not found: {DirectoryOf(path)}");
             }
         }
 

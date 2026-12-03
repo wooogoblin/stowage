@@ -1,5 +1,6 @@
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Tests.Planning {
@@ -12,7 +13,7 @@ namespace Stowage.Core.Tests.Planning {
 
         static readonly Category Movies = new(
             CategoryId,
-            "Фильмы",
+            "Movies",
             "VIDEO/Movies",
             CategoryLayout.PreserveStructure,
             "",
@@ -239,7 +240,7 @@ namespace Stowage.Core.Tests.Planning {
                     new SkippedFile(
                         "Sicario.2015.1080p.BluRay/bad\tname.srt",
                         SkipReason.InvalidName,
-                        "Путь «Sicario.2015.1080p.BluRay/bad\tname.srt» содержит недопустимые символы.")
+                        new LocalizedText(TextCodes.PathInvalidChars, ("path", "Sicario.2015.1080p.BluRay/bad\tname.srt")))
                 }));
         }
 
@@ -278,9 +279,9 @@ namespace Stowage.Core.Tests.Planning {
                     new SkippedFile(
                         "Sicario.2015.1080p.BluRay/Sicario.2015.1080p.BluRay.mkv",
                         SkipReason.InvalidName,
-                        "Путь «VIDEO/../x/Sicario.2015.1080p.BluRay/Sicario.2015.1080p.BluRay.mkv» содержит элемент «..».")
+                        new LocalizedText(TextCodes.PathDotSegment, ("path", "VIDEO/../x/Sicario.2015.1080p.BluRay/Sicario.2015.1080p.BluRay.mkv"), ("segment", "..")))
                 }));
-            Assert.That(plan.Error, Is.EqualTo("Все файлы раздачи отфильтрованы."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.AllFilesFiltered)));
         }
 
         [Test]
@@ -321,7 +322,7 @@ namespace Stowage.Core.Tests.Planning {
                     new SkippedFile(
                         "Extras/Making.of.mkv",
                         SkipReason.TemplateFailed,
-                        "Для «Extras/Making.of.mkv» нет значения токена {season}")
+                        new LocalizedText(TextCodes.TokenNoValue, ("name", "Extras/Making.of.mkv"), ("token", "{season}")))
                 }));
         }
 
@@ -329,7 +330,7 @@ namespace Stowage.Core.Tests.Planning {
         public void Build_EmptyDestination_ReturnsError_Test() {
             PlacementPlan plan = PlacementPlanBuilder.Build(Movie().Build(), Movies with { Destination = "" }, Settings);
 
-            Assert.That(plan.Error, Is.EqualTo("Укажите папку назначения в категории «Фильмы»."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.CategoryDestinationMissing, ("category", "Movies"))));
             Assert.That(plan.Files, Is.Empty);
             Assert.That(plan.CoversAllFiles, Is.False);
         }
@@ -338,7 +339,7 @@ namespace Stowage.Core.Tests.Planning {
         public void Build_DownloadDirOutsideMapping_ReturnsError_Test() {
             PlacementPlan plan = PlacementPlanBuilder.Build(Movie().In("/data/other").Build(), Movies, Settings);
 
-            Assert.That(plan.Error, Is.EqualTo("Папка раздачи /data/other вне папки загрузок Transmission /downloads."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.OutsideDownloadDir, ("path", "/data/other"), ("downloadDir", "/downloads"))));
             Assert.That(plan.Files, Is.Empty);
         }
 
@@ -350,7 +351,7 @@ namespace Stowage.Core.Tests.Planning {
 
             PlacementPlan plan = PlacementPlanBuilder.Build(torrent, Movies, Settings);
 
-            Assert.That(plan.Error, Is.EqualTo("Все файлы раздачи отфильтрованы."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.AllFilesFiltered)));
             Assert.That(plan.Files, Is.Empty);
             Assert.That(
                 plan.SkippedFiles,
@@ -366,7 +367,7 @@ namespace Stowage.Core.Tests.Planning {
 
             PlacementPlan plan = PlacementPlanBuilder.Build(torrent, Movies with { Layout = CategoryLayout.Flatten }, Settings);
 
-            Assert.That(plan.Error, Is.EqualTo("Два файла попадают в один путь: VIDEO/Movies/01.flac."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.DuplicateDestination, ("path", "VIDEO/Movies/01.flac"))));
             Assert.That(plan.Files, Is.Empty);
         }
 
@@ -379,7 +380,7 @@ namespace Stowage.Core.Tests.Planning {
 
             PlacementPlan plan = PlacementPlanBuilder.Build(torrent, Movies, Settings);
 
-            Assert.That(plan.Error, Is.EqualTo("Файл VIDEO/Movies/Pack/extras совпадает с папкой другого файла."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.DirectoryClash, ("path", "VIDEO/Movies/Pack/extras"))));
             Assert.That(plan.Files, Is.Empty);
         }
 
@@ -391,7 +392,7 @@ namespace Stowage.Core.Tests.Planning {
 
             PlacementPlan plan = PlacementPlanBuilder.Build(torrent, Movies with { Action = FileAction.Move }, Settings);
 
-            Assert.That(plan.Error, Is.EqualTo("Перемещение требует разложить все файлы раздачи: пропущено 1."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.MoveNeedsAllFiles, ("count", "1"))));
             Assert.That(plan.Files, Is.Empty);
             Assert.That(plan.CoversAllFiles, Is.False);
         }
@@ -406,7 +407,7 @@ namespace Stowage.Core.Tests.Planning {
         }
 
         static readonly Category Music = Movies with {
-            Name = "Музыка",
+            Name = "Music",
             Destination = "Music",
             Layout = CategoryLayout.Template,
             Template = "{artist}/{year} - {album}",
@@ -465,7 +466,7 @@ namespace Stowage.Core.Tests.Planning {
 
             PlacementPlan plan = PlacementPlanBuilder.Build(torrent, Music with { KeepSubfolders = false }, Settings);
 
-            Assert.That(plan.Error, Is.EqualTo("Два файла попадают в один путь: Music/Pink Floyd/1979 - The Wall/01.flac."));
+            Assert.That(plan.Error, Is.EqualTo(new LocalizedText(TextCodes.DuplicateDestination, ("path", "Music/Pink Floyd/1979 - The Wall/01.flac"))));
             Assert.That(plan.Files, Is.Empty);
         }
 
@@ -493,14 +494,14 @@ namespace Stowage.Core.Tests.Planning {
             Assert.That(plan.Files, Is.Empty);
             Assert.That(
                 plan.Error,
-                Is.EqualTo("Имя «Pink Floyd – 1979 – The Wall» не подошло под разбор имени категории «Музыка»"));
+                Is.EqualTo(new LocalizedText(TextCodes.NamePatternMismatch, ("name", "Pink Floyd – 1979 – The Wall"), ("category", "Music"))));
             Assert.That(
                 plan.SkippedFiles,
                 Is.EqualTo(new[] {
                     new SkippedFile(
                         "Pink Floyd – 1979 – The Wall/01.flac",
                         SkipReason.TemplateFailed,
-                        "Имя «Pink Floyd – 1979 – The Wall» не подошло под разбор имени категории «Музыка»")
+                        new LocalizedText(TextCodes.NamePatternMismatch, ("name", "Pink Floyd – 1979 – The Wall"), ("category", "Music")))
                 }));
             Assert.That(plan.Warning, Is.Null);
         }
@@ -522,7 +523,7 @@ namespace Stowage.Core.Tests.Planning {
 
             Assert.That(
                 plan.Error,
-                Is.EqualTo("Имя «Collection/Unknown/01.flac» не подошло под разбор имени категории «Музыка»"));
+                Is.EqualTo(new LocalizedText(TextCodes.NamePatternMismatch, ("name", "Collection/Unknown/01.flac"), ("category", "Music"))));
             Assert.That(
                 plan.SkippedFiles.Select(s => s.Reason),
                 Is.EqualTo(new[] { SkipReason.ExtensionFiltered, SkipReason.TemplateFailed, SkipReason.TemplateFailed }));
@@ -569,22 +570,13 @@ namespace Stowage.Core.Tests.Planning {
             Assert.That(plan.CoversAllFiles, Is.True);
             Assert.That(
                 plan.Warning,
-                Is.EqualTo("Имя не подошло под разбор категории «Музыка»: 1 файл разложено как в раздаче."));
+                Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "Music"), ("count", "1"))));
         }
 
-        [TestCase(1, "файл")]
-        [TestCase(2, "файла")]
-        [TestCase(3, "файла")]
-        [TestCase(4, "файла")]
-        [TestCase(5, "файлов")]
-        [TestCase(11, "файлов")]
-        [TestCase(12, "файлов")]
-        [TestCase(14, "файлов")]
-        [TestCase(21, "файл")]
-        [TestCase(23, "файла")]
-        [TestCase(25, "файлов")]
-        [TestCase(111, "файлов")]
-        public void Build_PreserveStructureMismatch_DeclinesFileWordByCount_Test(int count, string word) {
+        [TestCase(2, "2")]
+        [TestCase(21, "21")]
+        [TestCase(111, "111")]
+        public void Build_PreserveStructureMismatch_PassesFileCountAsArgument_Test(int count, string countArg) {
             TorrentBuilder builder = Album("Various Artists – Hits");
             for(int i = 1; i <= count; i++) {
                 builder = builder.WithFile($"Various Artists – Hits/{i:000}.flac", TorrentBuilder.MiB);
@@ -597,7 +589,7 @@ namespace Stowage.Core.Tests.Planning {
 
             Assert.That(
                 plan.Warning,
-                Is.EqualTo($"Имя не подошло под разбор категории «Музыка»: {count} {word} разложено как в раздаче."));
+                Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "Music"), ("count", countArg))));
         }
 
         [Test]
@@ -619,7 +611,7 @@ namespace Stowage.Core.Tests.Planning {
                 Is.EqualTo(new[] { "Music/Pink Floyd/1979 - The Wall/Pink Floyd - The Wall (1979)/01.flac", "Music/Collection/Unknown/02.flac" }));
             Assert.That(
                 plan.Warning,
-                Is.EqualTo("Имя не подошло под разбор категории «Музыка»: 1 файл разложено как в раздаче."));
+                Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "Music"), ("count", "1"))));
         }
 
         [Test]

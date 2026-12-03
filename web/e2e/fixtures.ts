@@ -94,13 +94,25 @@ export async function expectReadable(locator: Locator, minimum = 4.5): Promise<v
     expect(await contrastRatio(locator), `контраст «${text}»`).toBeGreaterThanOrEqual(minimum);
 }
 
+export type UiLocale = "en" | "ru";
+
 interface Fixtures {
+    uiLocale: UiLocale | null;
     guard: void;
 }
 
+export const localeStorageKey = "stowage.locale";
+
 export const test = base.extend<Fixtures>({
+    uiLocale: ["ru", { option: true }],
     guard: [
-        async ({ page }, use) => {
+        async ({ page, uiLocale }, use) => {
+            if (uiLocale) {
+                await page.addInitScript(([key, locale]) => localStorage.setItem(key, locale), [
+                    localeStorageKey,
+                    uiLocale,
+                ] as const);
+            }
             const problems: string[] = [];
             page.on("pageerror", error => problems.push(`ошибка страницы: ${error.message}`));
             page.on("console", message => {

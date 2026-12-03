@@ -12,7 +12,7 @@
                 :text-color="activeFilter === item.key ? 'white' : undefined"
                 @click="placements.filter = item.key"
             >
-                {{ item.label }}
+                {{ t(`placementFilter.${item.key}`) }}
                 <q-badge
                     floating
                     rounded
@@ -31,7 +31,7 @@
                     dense
                     outlined
                     clearable
-                    label="Поиск по имени"
+                    :label="t('placements.search')"
                 >
                     <template #prepend>
                         <q-icon name="sym_o_search" />
@@ -43,12 +43,12 @@
                     unelevated
                     no-caps
                     color="primary"
-                    :label="`Разложить все (${approvalCount})`"
+                    :label="t('placements.approveAll', { count: approvalCount })"
                     :disable="status.status?.mode === 'DryRun'"
                     @click="confirmApproveAll"
                 >
                     <q-tooltip v-if="status.status?.mode === 'DryRun'">
-                        В пробном режиме раскладка отключена
+                        {{ t("placements.dryRunDisabled") }}
                     </q-tooltip>
                 </q-btn>
             </div>
@@ -64,7 +64,7 @@
             :pagination="{ rowsPerPage: 50 }"
             :rows-per-page-options="[50]"
             :grid="$q.screen.lt.sm"
-            no-data-label="Раздач с такими условиями нет"
+            :no-data-label="t('placements.noData')"
         >
             <template #body="cell">
                 <q-tr
@@ -77,22 +77,22 @@
                     <q-td key="name" :props="cell" class="wrap-path col-name">
                         <div class="text-weight-medium">{{ cell.row.torrentName }}</div>
                         <div v-if="cell.row.status !== 'Unclassified'" class="text-caption tabular">
-                            {{ plural(cell.row.fileCount, fileForms) }} ·
+                            {{ t("common.files", cell.row.fileCount) }} ·
                             {{ formatBytes(cell.row.totalBytes) }}
                         </div>
                         <div
                             v-if="cell.row.status === 'Failed' && cell.row.error"
                             class="text-caption text-negative error-line"
-                            :title="cell.row.error"
+                            :title="localize(cell.row.error)"
                         >
-                            {{ cell.row.error.split("\n")[0] }}
+                            {{ firstLine(cell.row.error) }}
                         </div>
                         <div
                             v-else-if="cell.row.status === 'Unclassified' && cell.row.error"
                             class="text-caption text-warning error-line"
-                            :title="cell.row.error"
+                            :title="localize(cell.row.error)"
                         >
-                            {{ cell.row.error.split("\n")[0] }}
+                            {{ firstLine(cell.row.error) }}
                         </div>
                     </q-td>
                     <q-td key="category" :props="cell">{{ cell.row.categoryName ?? "—" }}</q-td>
@@ -104,7 +104,7 @@
                             color="primary"
                             class="q-ml-xs"
                         >
-                            В очереди
+                            {{ t("placements.queued") }}
                         </q-badge>
                     </q-td>
                     <q-td key="destination" :props="cell" class="mono wrap-path col-dest">
@@ -121,7 +121,7 @@
                             no-caps
                             color="primary"
                             class="q-px-sm"
-                            :label="commandTexts[quickAction(cell.row)!].label"
+                            :label="t(`command.${quickAction(cell.row)!}.label`)"
                             @click.stop="runQuick(cell.row, quickAction(cell.row)!)"
                         />
                     </q-td>
@@ -138,14 +138,14 @@
                                 v-if="cell.row.status !== 'Unclassified'"
                                 class="text-caption tabular"
                             >
-                                {{ plural(cell.row.fileCount, fileForms) }} ·
+                                {{ t("common.files", cell.row.fileCount) }} ·
                                 {{ formatBytes(cell.row.totalBytes) }}
                             </div>
                             <div
                                 v-else-if="cell.row.error"
                                 class="text-caption text-warning wrap-path"
                             >
-                                {{ cell.row.error.split("\n")[0] }}
+                                {{ firstLine(cell.row.error) }}
                             </div>
                             <div class="q-mt-xs">
                                 <StatusBadge :status="cell.row.status" />
@@ -174,19 +174,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from "vue";
 import { Dialog, useQuasar, type QTableColumn } from "quasar";
+import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
-import type { PlacementCommandKind, PlacementSummaryDto } from "@/api/types";
+import type { LocalizedTextDto, PlacementCommandKind, PlacementSummaryDto } from "@/api/types";
 import PlacementDrawer from "@/components/PlacementDrawer.vue";
 import SetupChecklist from "@/components/SetupChecklist.vue";
 import StatusBadge from "@/components/StatusBadge.vue";
 import { useSetupChecklist } from "@/composables/useSetupChecklist";
+import { localize } from "@/i18n";
 import { useDiagnosticsStore } from "@/stores/diagnostics";
 import { usePlacementsStore } from "@/stores/placements";
 import { useStatusStore } from "@/stores/status";
-import { commandTexts } from "@/texts/commandTexts";
 import { formatBytes } from "@/utils/formatBytes";
 import { formatRelativeTime } from "@/utils/formatRelativeTime";
-import { fileForms, plural, torrentForms } from "@/utils/plural";
 import {
     countForFilter,
     placementFilters,
@@ -196,6 +196,7 @@ import {
 const refreshIntervalMs = 5000;
 
 const $q = useQuasar();
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const placements = usePlacementsStore();
@@ -204,27 +205,29 @@ const diagnostics = useDiagnosticsStore();
 const checklist = useSetupChecklist();
 let timer: ReturnType<typeof setInterval> | null = null;
 
-const allColumns: QTableColumn[] = [
-    { name: "name", label: "Раздача", field: "torrentName", align: "left" },
+const allColumns = computed<QTableColumn[]>(() => [
+    { name: "name", label: t("placements.columnTorrent"), field: "torrentName", align: "left" },
     {
         name: "category",
-        label: "Категория",
+        label: t("placements.columnCategory"),
         field: "categoryName",
         align: "left",
     },
-    { name: "status", label: "Статус", field: "status", align: "left" },
+    { name: "status", label: t("placements.columnStatus"), field: "status", align: "left" },
     {
         name: "destination",
-        label: "Куда",
+        label: t("placements.columnDestination"),
         field: "destinationRoot",
         align: "left",
     },
-    { name: "updated", label: "Обновлено", field: "updatedAt", align: "left" },
+    { name: "updated", label: t("placements.columnUpdated"), field: "updatedAt", align: "left" },
     { name: "action", label: "", field: "id", align: "right" },
-];
+]);
 
 const columns = computed(() =>
-    $q.screen.lt.lg ? allColumns.filter(column => column.name !== "updated") : allColumns
+    $q.screen.lt.lg
+        ? allColumns.value.filter(column => column.name !== "updated")
+        : allColumns.value
 );
 
 const mode = computed(() => status.status?.mode ?? null);
@@ -237,9 +240,9 @@ const activeFilter = computed<PlacementFilterKey>(() => {
 });
 
 const filterChips = computed(() =>
-    placementFilters.map(item => ({
-        ...item,
-        count: countForFilter(item.key, placements.counts, mode.value),
+    placementFilters.map(key => ({
+        key,
+        count: countForFilter(key, placements.counts, mode.value),
     }))
 );
 
@@ -257,6 +260,10 @@ const drawerOpen = computed({
         }
     },
 });
+
+function firstLine(text: LocalizedTextDto): string {
+    return localize(text).split("\n")[0];
+}
 
 function open(id: string): void {
     void router.replace({ query: { ...route.query, id } });
@@ -286,10 +293,12 @@ function runQuick(row: PlacementSummaryDto, kind: PlacementCommandKind): void {
 function confirmApproveAll(): void {
     Dialog.create({
         color: "primary",
-        title: "Разложить все",
-        message: `Разложить ${plural(approvalCount.value, torrentForms)} в библиотеку? Откатить можно по одной из деталей раздачи.`,
-        cancel: { label: "Отмена", flat: true, noCaps: true },
-        ok: { label: "Разложить все", color: "primary", noCaps: true },
+        title: t("placements.approveAllTitle"),
+        message: t("placements.approveAllMessage", {
+            torrents: t("common.torrents", approvalCount.value),
+        }),
+        cancel: { label: t("common.cancel"), flat: true, noCaps: true },
+        ok: { label: t("placements.approveAllTitle"), color: "primary", noCaps: true },
         persistent: true,
     }).onOk(() => void placements.approveAll());
 }

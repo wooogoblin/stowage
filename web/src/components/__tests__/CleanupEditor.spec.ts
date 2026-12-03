@@ -3,11 +3,12 @@ import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
 import type { CleanupPolicy } from "@/api/types";
 import CleanupEditor from "../CleanupEditor.vue";
+import { withI18n } from "@/test/i18n";
 
 function mountEditor(modelValue: CleanupPolicy | null, inheritable = true) {
     return mount(CleanupEditor, {
         props: { modelValue, inheritable, "onUpdate:modelValue": () => {} },
-        global: { plugins: [Quasar] },
+        global: { plugins: [Quasar, withI18n()] },
     });
 }
 

@@ -1,7 +1,7 @@
 <template>
     <q-card flat class="surface">
         <q-card-section>
-            <div class="text-subtitle1">Предпросмотр</div>
+            <div class="text-subtitle1">{{ t("categoryPreview.title") }}</div>
             <q-btn-toggle
                 v-model="source"
                 no-caps
@@ -10,8 +10,8 @@
                 toggle-color="primary"
                 class="q-my-sm"
                 :options="[
-                    { label: 'Раздача', value: 'placement' },
-                    { label: 'Имя файла', value: 'file' },
+                    { label: t('categoryPreview.torrent'), value: 'placement' },
+                    { label: t('categoryPreview.fileName'), value: 'file' },
                 ]"
             />
             <q-select
@@ -21,7 +21,7 @@
                 outlined
                 emit-value
                 map-options
-                label="Раздача из списка"
+                :label="t('categoryPreview.torrentFromList')"
                 :options="placementOptions"
             />
             <q-input
@@ -29,13 +29,15 @@
                 v-model="fileName"
                 dense
                 outlined
-                label="Имя файла"
-                hint="Например, Название.S01E02.1080p.mkv"
+                :label="t('categoryPreview.fileName')"
+                :hint="t('categoryPreview.fileNameHint')"
             />
         </q-card-section>
-        <q-card-section v-if="loading" class="text-caption text-grey-7">Строю план…</q-card-section>
+        <q-card-section v-if="loading" class="text-caption text-grey-7">
+            {{ t("common.buildingPlan") }}
+        </q-card-section>
         <q-card-section v-else-if="requestError" class="text-negative">
-            {{ requestError }}
+            {{ requestErrorText }}
         </q-card-section>
         <q-card-section v-else-if="plan">
             <PlanTable
@@ -47,32 +49,41 @@
             />
         </q-card-section>
         <q-card-section v-else class="text-caption text-grey-7">
-            Выберите раздачу или введите имя файла, чтобы увидеть, куда лягут файлы.
+            {{ t("categoryPreview.empty") }}
         </q-card-section>
     </q-card>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useI18n } from "vue-i18n";
 import { ApiError } from "@/api/client";
 import { previewApi } from "@/api/preview";
 import type { Category, PlacementPlan, PreviewRequest } from "@/api/types";
 import { usePlacementsStore } from "@/stores/placements";
+import { describeError } from "@/utils/describeError";
 import PlanTable from "./PlanTable.vue";
 
 const debounceMs = 400;
 
 const props = defineProps<{ category: Category }>();
 
+const { t } = useI18n();
 const placements = usePlacementsStore();
 const source = ref<"placement" | "file">("placement");
 const placementId = ref<string | null>(null);
 const fileName = ref("");
 const plan = ref<PlacementPlan | null>(null);
 const loading = ref(false);
-const requestError = ref<string | null>(null);
+const requestError = ref<unknown>(null);
 let timer: ReturnType<typeof setTimeout> | null = null;
 let controller: AbortController | null = null;
+
+const requestErrorText = computed(() =>
+    requestError.value instanceof ApiError
+        ? describeError(requestError.value)
+        : t("common.planFailed")
+);
 
 const placementOptions = computed(() =>
     placements.items.map(item => ({ label: item.torrentName, value: item.id }))
@@ -109,7 +120,7 @@ async function run(): Promise<void> {
             return;
         }
         plan.value = null;
-        requestError.value = e instanceof ApiError ? e.message : "Не удалось построить план";
+        requestError.value = e;
         loading.value = false;
     }
 }

@@ -13,6 +13,9 @@ export const journalApi = {
         if (query.search) {
             params.set("search", query.search);
         }
+        for (const code of query.codes ?? []) {
+            params.append("codes", code);
+        }
         if (query.limit) {
             params.set("limit", String(query.limit));
         }

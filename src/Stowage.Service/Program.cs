@@ -30,7 +30,7 @@ InstanceLock instanceLock;
 try {
     instanceLock = InstanceLock.Acquire(app.Services.GetRequiredService<IOptions<StowageOptions>>().Value.StateDir);
 } catch(IOException ex) {
-    await Console.Error.WriteLineAsync($"Не удалось занять каталог состояния, возможно, Stowage уже запущен: {ex.Message}");
+    await Console.Error.WriteLineAsync($"Could not lock the state folder, Stowage may already be running: {ex.Message}");
     return 1;
 }
 
@@ -49,11 +49,7 @@ void ConfigureServices(WebApplicationBuilder webBuilder) {
             options.Filters.Add<StowageExceptionFilter>();
             options.SuppressImplicitRequiredAttributeForNonNullableReferenceTypes = true;
         })
-        .AddJsonOptions(options => {
-            foreach(System.Text.Json.Serialization.JsonConverter converter in StowageJson.Options.Converters) {
-                options.JsonSerializerOptions.Converters.Add(converter);
-            }
-        });
+        .AddJsonOptions(options => StowageJson.AddConverters(options.JsonSerializerOptions, new LocalizedTextApiJsonConverter()));
 }
 
 void ConfigureSecurity(IServiceCollection services) {

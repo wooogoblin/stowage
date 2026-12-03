@@ -1,4 +1,6 @@
+using Stowage.Core.Texts;
+
 namespace Stowage.Core.Execution {
-    public class LibraryPathException(string message) : PlacementException(message) {
+    public class LibraryPathException(LocalizedText text) : PlacementException(text) {
     }
 }

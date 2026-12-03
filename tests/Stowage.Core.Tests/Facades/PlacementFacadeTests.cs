@@ -6,6 +6,7 @@ using Stowage.Core.Planning;
 using Stowage.Core.Processing;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 using Stowage.Core.Validation;
 
 namespace Stowage.Core.Tests.Facades {
@@ -22,7 +23,7 @@ namespace Stowage.Core.Tests.Facades {
 
         PlacementFacade CreateFacade(ProcessingMode mode) {
             settings = TestSettings.Create(mode);
-            seriesId = TestSettings.Category(settings, "Сериалы").Id;
+            seriesId = TestSettings.Category(settings, "TV Shows").Id;
             return new PlacementFacade(placements, new InMemorySettingsRepository(settings), journal, queue);
         }
 
@@ -41,7 +42,7 @@ namespace Stowage.Core.Tests.Facades {
                 TorrentName = "Severance.S02.1080p.WEB-DL",
                 Status = status,
                 CategoryId = seriesId,
-                Reason = "Правило «Сериал по номеру сезона»",
+                Reason = new LocalizedText(TextCodes.RuleMatched, ("rule", "TV episode by season number")),
                 Error = null,
                 Action = FileAction.Hardlink,
                 DestinationRoot = "VIDEO/Series",
@@ -89,8 +90,8 @@ namespace Stowage.Core.Tests.Facades {
                     "Severance.S02.1080p.WEB-DL",
                     PlacementStatus.Planned,
                     seriesId,
-                    "Сериалы",
-                    "Правило «Сериал по номеру сезона»",
+                    "TV Shows",
+                    new LocalizedText(TextCodes.RuleMatched, ("rule", "TV episode by season number")),
                     null,
                     "VIDEO/Series",
                     2,
@@ -143,8 +144,8 @@ namespace Stowage.Core.Tests.Facades {
         public async Task GetDetailAsync_Placement_ReturnsFilesSkippedAndJournal_Test() {
             PlacementFacade facade = CreateFacade(ProcessingMode.Approval);
             AddPlacement(PlacementStatus.Planned);
-            JournalEntry mine = new(Guid.NewGuid(), UpdatedAt, JournalLevel.Info, PlacementId, "Severance.S02.1080p.WEB-DL", "Найдена раздача");
-            JournalEntry foreign = new(Guid.NewGuid(), UpdatedAt, JournalLevel.Info, Guid.NewGuid(), "Andor.S01E01.1080p.WEB-DL.mkv", "Найдена раздача");
+            JournalEntry mine = new(Guid.NewGuid(), UpdatedAt, JournalLevel.Info, PlacementId, "Severance.S02.1080p.WEB-DL", new LocalizedText(TextCodes.TorrentFound));
+            JournalEntry foreign = new(Guid.NewGuid(), UpdatedAt, JournalLevel.Info, Guid.NewGuid(), "Andor.S01E01.1080p.WEB-DL.mkv", new LocalizedText(TextCodes.TorrentFound));
             await journal.AddAsync(mine, CancellationToken.None);
             await journal.AddAsync(foreign, CancellationToken.None);
 
@@ -190,7 +191,7 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(
                 exception!.Errors,
                 Is.EqualTo(new[] {
-                    new ValidationError("kind", "Действие «Разложить» недоступно для раздачи в статусе «Разложено»")
+                    new ValidationError("kind", new LocalizedText(TextCodes.ActionUnavailable).With("action", new LocalizedText(TextCodes.CommandApprove)).With("status", new LocalizedText(TextCodes.StatusDone)))
                 }));
             Assert.That(queue.FindQueued(PlacementId), Is.Null);
         }
@@ -206,7 +207,7 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(
                 exception!.Errors,
                 Is.EqualTo(new[] {
-                    new ValidationError("kind", "Действие «Разложить» недоступно для раздачи в статусе «Ждёт подтверждения»")
+                    new ValidationError("kind", new LocalizedText(TextCodes.ActionUnavailable).With("action", new LocalizedText(TextCodes.CommandApprove)).With("status", new LocalizedText(TextCodes.StatusPlanned)))
                 }));
         }
 
@@ -218,7 +219,7 @@ namespace Stowage.Core.Tests.Facades {
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
                 () => facade.EnqueueCommandAsync(PlacementId, PlacementCommandKind.AssignCategory, Guid.NewGuid(), CancellationToken.None));
 
-            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categoryId", "Категория не найдена") }));
+            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categoryId", new LocalizedText(TextCodes.CategoryNotFound)) }));
         }
 
         [Test]
@@ -229,7 +230,7 @@ namespace Stowage.Core.Tests.Facades {
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
                 () => facade.EnqueueCommandAsync(PlacementId, PlacementCommandKind.AssignCategory, null, CancellationToken.None));
 
-            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categoryId", "Категория не найдена") }));
+            Assert.That(exception!.Errors, Is.EqualTo(new[] { new ValidationError("categoryId", new LocalizedText(TextCodes.CategoryNotFound)) }));
         }
 
         [Test]

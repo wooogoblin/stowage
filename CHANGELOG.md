@@ -7,10 +7,17 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 
 - Login attempts are logged with the client address (`Failed login from <ip>`), so fail2ban or CrowdSec can act on them.
+- Language switch in the header and on the login page: English or Russian. The choice is kept in the browser.
+- [Glossary](docs/glossary.md) of English and Russian terms.
 
 ### Changed
 
 - Console log entries are written on one line with a UTC timestamp.
+- The interface is in English by default.
+- Log messages, the `plan` command and the container start errors are in English.
+- Default categories and rules have English names (`TV Shows`, `Movies`, `Music`, `Books`). Existing settings are not renamed.
+- API errors, journal entries and plan reasons carry a text code with arguments, so the interface shows them in the chosen language. Journal entries written by 0.1.0 are shown as they were stored.
+- Journal search finds entries by words in the chosen language, including the text of a nested error.
 - The README explains how to protect Stowage when it is reachable from outside: a VPN, or a reverse proxy with its own authentication or fail2ban.
 
 ## [0.1.0] - 2026-12-03

@@ -1,20 +1,14 @@
+using System.Globalization;
 using Stowage.Core.Classification;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Planning {
     public static class PlacementPlanBuilder {
-        const string DestinationMissingFormat = "Укажите папку назначения в категории «{0}».";
-        const string OutsideMappingFormat = "Папка раздачи {0} вне папки загрузок Transmission {1}.";
-        const string AllFilteredMessage = "Все файлы раздачи отфильтрованы.";
-        const string DuplicateFormat = "Два файла попадают в один путь: {0}.";
-        const string DirectoryClashFormat = "Файл {0} совпадает с папкой другого файла.";
-        const string MismatchWarningFormat = "Имя не подошло под разбор категории «{0}»: {1} {2} разложено как в раздаче.";
-        const string MoveNeedsAllFormat = "Перемещение требует разложить все файлы раздачи: пропущено {0}.";
-
         public static PlacementPlan Build(TorrentDto torrent, Category category, StowageSettings settings) {
             if(string.IsNullOrWhiteSpace(category.Destination)) {
-                return Fail(category, [], string.Format(DestinationMissingFormat, category.Name));
+                return Fail(category, [], new LocalizedText(TextCodes.CategoryDestinationMissing, ("category", category.Name)));
             }
 
             string? sourceDir = PathMapper.ToLibrarySource(settings.PathMapping, torrent.DownloadDir);
@@ -22,7 +16,10 @@ namespace Stowage.Core.Planning {
                 return Fail(
                     category,
                     [],
-                    string.Format(OutsideMappingFormat, torrent.DownloadDir, settings.PathMapping.TransmissionDownloadDir));
+                    new LocalizedText(
+                        TextCodes.OutsideDownloadDir,
+                        ("path", torrent.DownloadDir),
+                        ("downloadDir", settings.PathMapping.TransmissionDownloadDir)));
             }
 
             List<PlannedFile> files = [];
@@ -41,38 +38,34 @@ namespace Stowage.Core.Planning {
             }
 
             if(files.Count == 0) {
-                string error = skippedFiles.FirstOrDefault(s => s.Reason == SkipReason.TemplateFailed)?.Detail
-                    ?? AllFilteredMessage;
+                LocalizedText error = skippedFiles.FirstOrDefault(s => s.Reason == SkipReason.TemplateFailed)?.Detail
+                    ?? new LocalizedText(TextCodes.AllFilesFiltered);
                 return Fail(category, skippedFiles, error);
             }
 
-            string? conflict = FindConflict(files);
+            LocalizedText? conflict = FindConflict(files);
             if(conflict != null) {
                 return Fail(category, skippedFiles, conflict);
             }
 
             bool coversAllFiles = skippedFiles.Count == 0;
             if(category.Action == FileAction.Move && !coversAllFiles) {
-                return Fail(category, skippedFiles, string.Format(MoveNeedsAllFormat, skippedFiles.Count));
+                return Fail(
+                    category,
+                    skippedFiles,
+                    new LocalizedText(TextCodes.MoveNeedsAllFiles, ("count", skippedFiles.Count.ToString(CultureInfo.InvariantCulture))));
             }
 
-            string? warning = preservedCount > 0
-                ? string.Format(MismatchWarningFormat, category.Name, preservedCount, FileWord(preservedCount))
+            LocalizedText? warning = preservedCount > 0
+                ? new LocalizedText(
+                    TextCodes.NameMismatch,
+                    ("category", category.Name),
+                    ("count", preservedCount.ToString(CultureInfo.InvariantCulture)))
                 : null;
             return new PlacementPlan(category.Id, category.Destination, files, skippedFiles, coversAllFiles, null, warning);
         }
 
-        static string FileWord(int count) {
-            int lastTwo = count % 100;
-            int last = count % 10;
-            if(last == 1 && lastTwo != 11) {
-                return "файл";
-            }
-
-            return last is >= 2 and <= 4 && lastTwo is < 12 or > 14 ? "файла" : "файлов";
-        }
-
-        static PlacementPlan Fail(Category category, IReadOnlyList<SkippedFile> skippedFiles, string error) {
+        static PlacementPlan Fail(Category category, IReadOnlyList<SkippedFile> skippedFiles, LocalizedText error) {
             return new PlacementPlan(category.Id, category.Destination, [], skippedFiles, false, error, null);
         }
 
@@ -89,7 +82,7 @@ namespace Stowage.Core.Planning {
                 return new SkippedFile(file.Path, SkipReason.NotWanted, null);
             }
 
-            string? nameError = LibraryPathValidator.Validate(file.Path);
+            LocalizedText? nameError = LibraryPathValidator.Validate(file.Path);
             if(nameError != null) {
                 return new SkippedFile(file.Path, SkipReason.InvalidName, nameError);
             }
@@ -133,7 +126,7 @@ namespace Stowage.Core.Planning {
 
             string source = sourceDir + "/" + file.Path;
             string destination = category.Destination + "/" + relative;
-            string? pathError = LibraryPathValidator.Validate(source) ?? LibraryPathValidator.Validate(destination);
+            LocalizedText? pathError = LibraryPathValidator.Validate(source) ?? LibraryPathValidator.Validate(destination);
             if(pathError != null) {
                 return new SkippedFile(file.Path, SkipReason.InvalidName, pathError);
             }
@@ -143,11 +136,11 @@ namespace Stowage.Core.Planning {
             return null;
         }
 
-        static string? FindConflict(IReadOnlyList<PlannedFile> files) {
+        static LocalizedText? FindConflict(IReadOnlyList<PlannedFile> files) {
             HashSet<string> destinations = [];
             foreach(PlannedFile file in files) {
                 if(!destinations.Add(file.Destination)) {
-                    return string.Format(DuplicateFormat, file.Destination);
+                    return new LocalizedText(TextCodes.DuplicateDestination, ("path", file.Destination));
                 }
             }
 
@@ -155,7 +148,7 @@ namespace Stowage.Core.Planning {
                 for(int i = file.Destination.IndexOf('/'); i >= 0; i = file.Destination.IndexOf('/', i + 1)) {
                     string directory = file.Destination[..i];
                     if(destinations.Contains(directory)) {
-                        return string.Format(DirectoryClashFormat, directory);
+                        return new LocalizedText(TextCodes.DirectoryClash, ("path", directory));
                     }
                 }
             }

@@ -35,10 +35,14 @@ test.describe("настройки", () => {
     test("ошибка интервала опроса показывается у поля", async ({ page }) => {
         await field(page, "Интервал опроса, секунд").fill("5");
         await saveBar(page).getByRole("button", { name: "Сохранить" }).click();
-        await expect(page.getByText("Интервал опроса: от 10 до 3600 секунд")).toBeVisible();
+        await expect(
+            page.getByText("Интервал опроса должен быть от 10 до 3600 секунд.")
+        ).toBeVisible();
         await saveBar(page).getByRole("button", { name: "Отменить" }).click();
         await expect(field(page, "Интервал опроса, секунд")).toHaveValue("60");
-        await expect(page.getByText("Интервал опроса: от 10 до 3600 секунд")).toBeHidden();
+        await expect(
+            page.getByText("Интервал опроса должен быть от 10 до 3600 секунд.")
+        ).toBeHidden();
     });
 
     test("очистка «После порога» показывает пороги со значениями по умолчанию", async ({
@@ -52,11 +56,11 @@ test.describe("настройки", () => {
     test("диагностика показывает проблему хардлинка", async ({ page }) => {
         await expect(
             page.getByText(
-                "Хардлинк не работает: папка категории и папка загрузок на разных дисках. Выберите действие «Копия»."
+                "Источник и назначение на разных файловых системах. Выберите в категории «Копия» или смонтируйте их в одну ФС."
             )
         ).toBeVisible();
         await page.getByRole("button", { name: "Проверить снова" }).click();
-        await expect(page.getByText("Подключено, версия 4.1.0 (mock)")).toBeVisible();
+        await expect(page.getByText("Подключено, Transmission 4.1.0 (mock)")).toBeVisible();
     });
 
     test("файл не в JSON не загружается", async ({ page }, testInfo) => {
@@ -72,7 +76,7 @@ test.describe("настройки", () => {
         const path = testInfo.outputPath("empty.json");
         await writeFile(path, JSON.stringify({ mode: "DryRun" }));
         await page.getByLabel("Файл настроек").setInputFiles(path);
-        await expect(page.getByText("В файле нет списка категорий и правил")).toBeVisible();
+        await expect(page.getByText("Файл не является настройками Stowage:")).toBeVisible();
     });
 
     test("резервная копия скачивается и загружается обратно", async ({ page }, testInfo) => {

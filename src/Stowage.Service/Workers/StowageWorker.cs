@@ -21,7 +21,7 @@ namespace Stowage.Service.Workers {
                         .GetAsync(stoppingToken);
                     delay = TimeSpan.FromSeconds(settings.PollIntervalSeconds);
                 } catch(Exception ex) when(ex is not OperationCanceledException) {
-                    logger.LogError(ex, "Проход завершился ошибкой");
+                    logger.LogError(ex, "Pass failed");
                     delay = FailureDelay;
                 }
 

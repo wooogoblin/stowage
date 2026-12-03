@@ -4,9 +4,12 @@
             <q-page class="flex flex-center q-pa-md">
                 <q-card flat bordered class="login-card">
                     <q-form @submit.prevent="submit">
-                        <q-card-section>
-                            <div class="text-h5 text-primary">Stowage</div>
-                            <div class="text-caption">Введите пароль администратора</div>
+                        <q-card-section class="row items-start no-wrap">
+                            <div class="col">
+                                <div class="text-h5 text-primary">Stowage</div>
+                                <div class="text-caption">{{ t("login.prompt") }}</div>
+                            </div>
+                            <LanguageSwitch show-label />
                         </q-card-section>
                         <q-card-section>
                             <q-input
@@ -14,7 +17,7 @@
                                 outlined
                                 autofocus
                                 type="password"
-                                label="Пароль"
+                                :label="t('login.password')"
                                 autocomplete="current-password"
                                 :error="!!error"
                                 :error-message="error ?? undefined"
@@ -27,7 +30,7 @@
                                 type="submit"
                                 color="primary"
                                 class="full-width"
-                                label="Войти"
+                                :label="t('login.submit')"
                                 :loading="loading"
                                 :disable="!password"
                             />
@@ -40,29 +43,38 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
+import { useI18n } from "vue-i18n";
 import { useRouter } from "vue-router";
 import { ApiError } from "@/api/client";
+import LanguageSwitch from "@/components/LanguageSwitch.vue";
 import { useAuthStore } from "@/stores/auth";
+import { describeError } from "@/utils/describeError";
 
+const { t } = useI18n();
 const auth = useAuthStore();
 const router = useRouter();
 const password = ref("");
-const error = ref<string | null>(null);
+const failure = ref<unknown>(null);
+const error = computed(() => {
+    if (failure.value === null) {
+        return null;
+    }
+    if (failure.value instanceof ApiError && failure.value.status === 401) {
+        return t("login.wrongPassword");
+    }
+    return failure.value instanceof Error ? describeError(failure.value) : t("login.failed");
+});
 const loading = ref(false);
 
 async function submit(): Promise<void> {
     loading.value = true;
-    error.value = null;
+    failure.value = null;
     try {
         await auth.login(password.value);
         await router.push({ name: "placements" });
     } catch (e) {
-        if (e instanceof ApiError && e.status === 401) {
-            error.value = "Неверный пароль";
-        } else {
-            error.value = e instanceof Error ? e.message : "Не удалось войти";
-        }
+        failure.value = e;
     } finally {
         loading.value = false;
     }

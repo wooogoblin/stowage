@@ -1,5 +1,6 @@
 using Stowage.Core.Planning;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Placements {
     public class Placement {
@@ -11,8 +12,8 @@ namespace Stowage.Core.Placements {
         public PlacementStatus Status { get; set; }
         public Guid? CategoryId { get; set; }
         public Guid? ManualCategoryId { get; set; }
-        public string Reason { get; set; } = "";
-        public string? Error { get; set; }
+        public LocalizedText Reason { get; set; } = new(TextCodes.Text, ("text", ""));
+        public LocalizedText? Error { get; set; }
         public FileAction Action { get; set; }
         public string DestinationRoot { get; set; } = "";
         public bool CoversAllFiles { get; set; }

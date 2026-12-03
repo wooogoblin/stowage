@@ -1,3 +1,5 @@
+using Stowage.Core.Texts;
+
 namespace Stowage.Core.Journal {
     public record JournalEntry(
         Guid Id,
@@ -5,5 +7,5 @@ namespace Stowage.Core.Journal {
         JournalLevel Level,
         Guid? PlacementId,
         string TorrentName,
-        string Message);
+        LocalizedText Message);
 }

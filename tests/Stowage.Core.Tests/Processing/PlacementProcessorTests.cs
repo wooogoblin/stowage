@@ -3,6 +3,7 @@ using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
 using Stowage.Core.Tests.Fakes;
+using Stowage.Core.Texts;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Tests.Processing {
@@ -11,7 +12,8 @@ namespace Stowage.Core.Tests.Processing {
         const string EpisodeName = "Severance.S02E03.1080p.WEB-DL.mkv";
         const string Source = "VIDEO/Downloads/Severance.S02E03.1080p.WEB-DL.mkv";
         const string Destination = "VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv";
-        const string RuleReason = "Правило «Сериал по номеру сезона»";
+        static readonly LocalizedText RuleReason = new(TextCodes.RuleMatched, ("rule", "TV episode by season number"));
+        static readonly LocalizedText TransmissionDown = new(TextCodes.TransmissionUnavailable, ("error", "Connection refused"));
         const long Length = 2 * TorrentBuilder.GiB;
 
         static readonly CleanupPolicy Immediately = new(CleanupKind.Immediately, null, null);
@@ -21,7 +23,7 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         static StowageSettings WithSeries(StowageSettings settings, Func<Category, Category> change) {
-            return TestSettings.WithCategory(settings, "Сериалы", change);
+            return TestSettings.WithCategory(settings, "TV Shows", change);
         }
 
         static StowageSettings WithCleanup(StowageSettings settings, CleanupPolicy cleanup) {
@@ -60,7 +62,7 @@ namespace Stowage.Core.Tests.Processing {
 
             Placement placement = harness.Placements.Items.Single();
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
-            Assert.That(placement.CategoryId, Is.EqualTo(TestSettings.Category(harness.Settings, "Сериалы").Id));
+            Assert.That(placement.CategoryId, Is.EqualTo(TestSettings.Category(harness.Settings, "TV Shows").Id));
             Assert.That(placement.Reason, Is.EqualTo(RuleReason));
             Assert.That(placement.Error, Is.Null);
             Assert.That(placement.TorrentHash, Is.EqualTo(torrent.Hash));
@@ -75,7 +77,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(
                 placement.Files.Select(f => (f.PlacementId, f.Order, f.Source, f.Destination, f.Action, f.Length, f.State)),
                 Is.EqualTo(new[] { (placement.Id, 0, Source, Destination, FileAction.Hardlink, Length, PlacementFileState.Pending) }));
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found" }));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
             Assert.That(harness.FileSystem.Calls, Is.Empty);
         }
@@ -92,7 +94,7 @@ namespace Stowage.Core.Tests.Processing {
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found" }));
         }
 
         [Test]
@@ -109,7 +111,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source, Destination }));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Начата раскладка", "Разложено файлов: 1, пропущено: 0" }));
+                Is.EqualTo(new[] { "Torrent found", "Placing started", "Files placed: 1, skipped: 0" }));
             VerifyNoRemoval(harness);
         }
 
@@ -126,10 +128,10 @@ namespace Stowage.Core.Tests.Processing {
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Unclassified));
             Assert.That(placement.CategoryId, Is.Null);
-            Assert.That(placement.Reason, Is.EqualTo("Ни одно правило не подошло"));
-            Assert.That(placement.Error, Is.EqualTo("Ни одно правило не подошло"));
+            Assert.That(placement.Reason, Is.EqualTo(new LocalizedText(TextCodes.NoRuleMatched)));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.NoRuleMatched)));
             Assert.That(placement.Files, Is.Empty);
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found" }));
         }
 
         [Test]
@@ -142,9 +144,9 @@ namespace Stowage.Core.Tests.Processing {
             Placement placement = await harness.ProcessNewAsync(torrent);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Unclassified));
-            Assert.That(placement.CategoryId, Is.EqualTo(TestSettings.Category(harness.Settings, "Сериалы").Id));
+            Assert.That(placement.CategoryId, Is.EqualTo(TestSettings.Category(harness.Settings, "TV Shows").Id));
             Assert.That(placement.Reason, Is.EqualTo(RuleReason));
-            Assert.That(placement.Error, Is.EqualTo("Укажите папку назначения в категории «Сериалы»."));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.CategoryDestinationMissing, ("category", "TV Shows"))));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
         }
 
@@ -163,7 +165,7 @@ namespace Stowage.Core.Tests.Processing {
                 placement.Files.Select(f => f.Destination),
                 Is.EqualTo(new[] { "VIDEO/TV/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv" }));
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача", "План обновлён" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found", "Plan updated" }));
             Assert.That(harness.Placements.SaveCount, Is.EqualTo(1));
         }
 
@@ -179,7 +181,7 @@ namespace Stowage.Core.Tests.Processing {
 
             Assert.That(placement.Files.Single().Id, Is.EqualTo(fileId));
             Assert.That(harness.Placements.SaveCount, Is.EqualTo(0));
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found" }));
         }
 
         [Test]
@@ -193,9 +195,9 @@ namespace Stowage.Core.Tests.Processing {
             await harness.ProcessAsync(torrent, placement, changed);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Unclassified));
-            Assert.That(placement.Error, Is.EqualTo("Укажите папку назначения в категории «Сериалы»."));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.CategoryDestinationMissing, ("category", "TV Shows"))));
             Assert.That(placement.Files, Is.Empty);
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача", "План обновлён" }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found", "Plan updated" }));
         }
 
         [Test]
@@ -204,20 +206,20 @@ namespace Stowage.Core.Tests.Processing {
             TorrentDto torrent = Episode();
             harness.AddTorrent(torrent);
             Placement placement = await harness.ProcessNewAsync(torrent);
-            Guid movies = TestSettings.Category(harness.Settings, "Фильмы").Id;
+            Guid movies = TestSettings.Category(harness.Settings, "Movies").Id;
             placement.ManualCategoryId = movies;
 
             await harness.ProcessAsync(torrent, placement);
 
             Assert.That(placement.CategoryId, Is.EqualTo(movies));
-            Assert.That(placement.Reason, Is.EqualTo("Категория выбрана вручную"));
+            Assert.That(placement.Reason, Is.EqualTo(new LocalizedText(TextCodes.CategoryChosenManually)));
             Assert.That(placement.DestinationRoot, Is.EqualTo("VIDEO/Movies"));
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Имя не подошло под разбор категории «Фильмы»: 1 файл разложено как в раздаче.",
-                    "План обновлён"
+                    "Torrent found",
+                    "Names did not match the pattern of category \"Movies\": 1 file(s) placed as in the torrent.",
+                    "Plan updated"
                 }));
         }
 
@@ -226,7 +228,7 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             TorrentDto torrent = Episode();
             harness.AddTorrent(torrent);
-            harness.FileSystem.FailOn("MoveNoReplace", Destination, new InvalidOperationException("сбой процесса"));
+            harness.FileSystem.FailOn("MoveNoReplace", Destination, new InvalidOperationException("process crashed"));
             Assert.ThrowsAsync<InvalidOperationException>(() => harness.ProcessAsync(torrent, null));
             Placement placement = harness.Placements.Items.Single();
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Applying));
@@ -241,10 +243,10 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Начата раскладка",
-                    "Начата раскладка",
-                    "Разложено файлов: 1, пропущено: 0"
+                    "Torrent found",
+                    "Placing started",
+                    "Placing started",
+                    "Files placed: 1, skipped: 0"
                 }));
         }
 
@@ -253,7 +255,7 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             TorrentDto torrent = Episode();
             harness.AddTorrent(torrent);
-            harness.FileSystem.FailOn("MoveNoReplace", Destination, new InvalidOperationException("сбой процесса"));
+            harness.FileSystem.FailOn("MoveNoReplace", Destination, new InvalidOperationException("process crashed"));
             Assert.ThrowsAsync<InvalidOperationException>(() => harness.ProcessAsync(torrent, null));
             Placement placement = harness.Placements.Items.Single();
             int calls = harness.FileSystem.Calls.Count;
@@ -274,10 +276,10 @@ namespace Stowage.Core.Tests.Processing {
             Placement placement = await harness.ProcessNewAsync(torrent);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(placement.Error, Is.EqualTo($"Путь уже занят: {Destination}"));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.DestinationBusy, ("path", Destination))));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Начата раскладка", $"Раскладка остановлена: Путь уже занят: {Destination}" }));
+                Is.EqualTo(new[] { "Torrent found", "Placing started", $"Placing stopped: Path is already taken: {Destination}" }));
             Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Error));
             Assert.That(harness.Journal.Entries.Last().PlacementId, Is.EqualTo(placement.Id));
             Assert.That(harness.Journal.Entries.Last().TorrentName, Is.EqualTo(EpisodeName));
@@ -299,10 +301,10 @@ namespace Stowage.Core.Tests.Processing {
                 CancellationToken.None);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(placement.Error, Is.EqualTo("Категория удалена из настроек"));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.CategoryRemoved)));
             Assert.That(
                 harness.Journal.Messages.Last(),
-                Is.EqualTo("Раскладка остановлена: Категория удалена из настроек"));
+                Is.EqualTo("Placing stopped: Category was removed from settings"));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
         }
 
@@ -315,13 +317,13 @@ namespace Stowage.Core.Tests.Processing {
             harness.AddTorrent(torrent);
             Placement placement = await harness.ProcessNewAsync(torrent, TestSettings.Create(ProcessingMode.Approval));
             placement.Status = status;
-            placement.Error = "Путь уже занят";
+            placement.Error = new LocalizedText(TextCodes.DestinationBusy, ("path", Destination));
             string journalBefore = string.Join("|", harness.Journal.Messages);
 
             await harness.ProcessAsync(torrent, placement);
 
             Assert.That(placement.Status, Is.EqualTo(status));
-            Assert.That(placement.Error, Is.EqualTo("Путь уже занят"));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.DestinationBusy, ("path", Destination))));
             Assert.That(harness.Placements.SaveCount, Is.EqualTo(0));
             Assert.That(string.Join("|", harness.Journal.Messages), Is.EqualTo(journalBefore));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
@@ -339,7 +341,7 @@ namespace Stowage.Core.Tests.Processing {
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.RolledBack));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
-            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Откат выполнен"));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Rolled back"));
         }
 
         [Test]
@@ -370,10 +372,10 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Начата раскладка",
-                    "Разложено файлов: 1, пропущено: 0",
-                    "Запрошено удаление раздачи из Transmission"
+                    "Torrent found",
+                    "Placing started",
+                    "Files placed: 1, skipped: 0",
+                    "Requested removal of the torrent from Transmission"
                 }));
             harness.Transmission.Verify(
                 t => t.RemoveWithDataAsync(
@@ -455,20 +457,21 @@ namespace Stowage.Core.Tests.Processing {
                 .Build();
             harness.AddTorrent(torrent);
             harness.Torrents.Add(pack);
-            string reason = $"файл {Source} используется раздачей «Severance.S02.Pack»";
 
             Placement placement = await harness.ProcessNewAsync(torrent);
             await harness.ProcessAsync(torrent, placement);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
-            Assert.That(placement.Error, Is.EqualTo(reason));
+            Assert.That(
+                placement.Error,
+                Is.EqualTo(new LocalizedText(TextCodes.SharedFile, ("path", Source), ("torrent", "Severance.S02.Pack"))));
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Начата раскладка",
-                    "Разложено файлов: 1, пропущено: 0",
-                    $"Удаление отложено: {reason}"
+                    "Torrent found",
+                    "Placing started",
+                    "Files placed: 1, skipped: 0",
+                    $"Removal postponed: file {Source} is used by torrent \"Severance.S02.Pack\""
                 }));
             Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Warning));
             VerifyNoRemoval(harness);
@@ -510,7 +513,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(
                 placement.Files.Select(f => f.State),
                 Is.EqualTo(new[] { PlacementFileState.Skipped, PlacementFileState.Installed }));
-            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Разложено файлов: 1, пропущено: 1"));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Files placed: 1, skipped: 1"));
             VerifyNoRemoval(harness);
         }
 
@@ -528,8 +531,8 @@ namespace Stowage.Core.Tests.Processing {
             await harness.ProcessAsync(torrent, placement, WithCleanup(copy, Immediately));
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
-            Assert.That(placement.Error, Is.EqualTo($"исходный файл {Source} изменился"));
-            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo($"Удаление отложено: исходный файл {Source} изменился"));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.SourceFileChanged, ("path", Source))));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo($"Removal postponed: source file {Source} has changed"));
             VerifyNoRemoval(harness);
         }
 
@@ -546,10 +549,10 @@ namespace Stowage.Core.Tests.Processing {
 
             await harness.ProcessAsync(torrent, placement, WithCleanup(copy, Immediately));
 
-            Assert.That(placement.Error, Is.EqualTo($"файл {Destination} в библиотеке изменён или удалён"));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.LibraryFileChanged, ("path", Destination))));
             Assert.That(
                 harness.Journal.Messages.Last(),
-                Is.EqualTo($"Удаление отложено: файл {Destination} в библиотеке изменён или удалён"));
+                Is.EqualTo($"Removal postponed: library file {Destination} was changed or deleted"));
             VerifyNoRemoval(harness);
         }
 
@@ -558,7 +561,7 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
             harness.Transmission
                 .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission не отвечает", null));
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
             TorrentDto torrent = Episode();
             harness.AddTorrent(torrent);
 
@@ -566,14 +569,14 @@ namespace Stowage.Core.Tests.Processing {
             await harness.ProcessAsync(torrent, placement);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.CleaningSource));
-            Assert.That(placement.Error, Is.EqualTo("Transmission не отвечает"));
+            Assert.That(placement.Error, Is.EqualTo(TransmissionDown));
             Assert.That(
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
-                    "Найдена раздача",
-                    "Начата раскладка",
-                    "Разложено файлов: 1, пропущено: 0",
-                    "Удаление отложено: Transmission не отвечает"
+                    "Torrent found",
+                    "Placing started",
+                    "Files placed: 1, skipped: 0",
+                    "Removal postponed: Transmission is unavailable: Connection refused"
                 }));
             harness.Transmission.Verify(
                 t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
@@ -585,7 +588,7 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
             harness.Transmission
                 .SetupSequence(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
-                .ThrowsAsync(new TransmissionException("Transmission не отвечает", null))
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null))
                 .Returns(Task.CompletedTask);
             TorrentDto torrent = Episode();
             harness.AddTorrent(torrent);
@@ -594,7 +597,7 @@ namespace Stowage.Core.Tests.Processing {
             await harness.ProcessAsync(torrent, placement);
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.CleaningSource));
-            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Запрошено удаление раздачи из Transmission"));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Requested removal of the torrent from Transmission"));
         }
 
         [Test]
@@ -615,16 +618,21 @@ namespace Stowage.Core.Tests.Processing {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             TorrentDto torrent = Episode();
             harness.AddTorrent(torrent);
-            harness.FileSystem.FailOn("CreateDirectory", "VIDEO/Series/Severance/Season 02", new IOException("Нет места на устройстве"));
+            harness.FileSystem.FailOn("CreateDirectory", "VIDEO/Series/Severance/Season 02", new IOException("No space left on device"));
 
             Placement placement = await harness.ProcessNewAsync(torrent);
 
-            string error = $"Ошибка файловой системы ({Destination}): Нет места на устройстве";
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
-            Assert.That(placement.Error, Is.EqualTo(error));
+            Assert.That(
+                placement.Error,
+                Is.EqualTo(new LocalizedText(TextCodes.FileSystemError, ("path", Destination), ("error", "No space left on device"))));
             Assert.That(
                 harness.Journal.Messages,
-                Is.EqualTo(new[] { "Найдена раздача", "Начата раскладка", $"Раскладка остановлена: {error}" }));
+                Is.EqualTo(new[] {
+                    "Torrent found",
+                    "Placing started",
+                    $"Placing stopped: File system error ({Destination}): No space left on device"
+                }));
             Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Error));
         }
 
@@ -647,7 +655,7 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         const string MismatchedAlbum = "Pink Floyd – 1979 – The Wall";
-        const string MismatchWarning = "Имя не подошло под разбор категории «Музыка»: 1 файл разложено как в раздаче.";
+        const string MismatchWarning = "Names did not match the pattern of category \"Music\": 1 file(s) placed as in the torrent.";
 
         static TorrentDto MismatchedAlbumTorrent() {
             return TorrentBuilder.Create(MismatchedAlbum)
@@ -665,8 +673,8 @@ namespace Stowage.Core.Tests.Processing {
 
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
             Assert.That(
-                harness.Journal.Entries.Select(e => (e.Level, e.Message)),
-                Is.EqualTo(new[] { (JournalLevel.Info, "Найдена раздача"), (JournalLevel.Warning, MismatchWarning) }));
+                harness.Journal.Entries.Select(e => (e.Level, EnglishTexts.Format(e.Message))),
+                Is.EqualTo(new[] { (JournalLevel.Info, "Torrent found"), (JournalLevel.Warning, MismatchWarning) }));
         }
 
         [Test]
@@ -679,7 +687,7 @@ namespace Stowage.Core.Tests.Processing {
             await harness.ProcessAsync(torrent, placement);
             await harness.ProcessAsync(torrent, placement);
 
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача", MismatchWarning }));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found", MismatchWarning }));
         }
 
         [Test]
@@ -688,17 +696,17 @@ namespace Stowage.Core.Tests.Processing {
             TorrentDto torrent = MismatchedAlbumTorrent();
             harness.AddTorrent(torrent);
             Placement placement = await harness.ProcessNewAsync(torrent);
-            StowageSettings changed = TestSettings.WithCategory(harness.Settings, "Музыка", c => c with { Destination = "AUDIO" });
+            StowageSettings changed = TestSettings.WithCategory(harness.Settings, "Music", c => c with { Destination = "AUDIO" });
 
             await harness.ProcessAsync(torrent, placement, changed);
 
             Assert.That(
-                harness.Journal.Entries.Select(e => (e.Level, e.Message)),
+                harness.Journal.Entries.Select(e => (e.Level, EnglishTexts.Format(e.Message))),
                 Is.EqualTo(new[] {
-                    (JournalLevel.Info, "Найдена раздача"),
+                    (JournalLevel.Info, "Torrent found"),
                     (JournalLevel.Warning, MismatchWarning),
                     (JournalLevel.Warning, MismatchWarning),
-                    (JournalLevel.Info, "План обновлён")
+                    (JournalLevel.Info, "Plan updated")
                 }));
         }
 
@@ -710,7 +718,7 @@ namespace Stowage.Core.Tests.Processing {
             Placement placement = await harness.ProcessNewAsync(torrent);
             StowageSettings changed = TestSettings.WithCategory(
                 harness.Settings,
-                "Музыка",
+                "Music",
                 c => c with { NameMismatchPolicy = NameMismatchPolicy.Skip });
 
             await harness.ProcessAsync(torrent, placement, changed);
@@ -718,8 +726,11 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Unclassified));
             Assert.That(
                 placement.Error,
-                Is.EqualTo("Имя «Pink Floyd – 1979 – The Wall» не подошло под разбор имени категории «Музыка»"));
-            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Найдена раздача", MismatchWarning, "План обновлён" }));
+                Is.EqualTo(new LocalizedText(
+                    TextCodes.NamePatternMismatch,
+                    ("name", "Pink Floyd – 1979 – The Wall"),
+                    ("category", "Music"))));
+            Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found", MismatchWarning, "Plan updated" }));
         }
     }
 }

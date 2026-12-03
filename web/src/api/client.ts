@@ -1,13 +1,17 @@
-import type { ValidationError } from "./types";
+import type { LocalizedTextDto, ValidationError } from "./types";
+
+export type ClientErrorKey =
+    "badRequest" | "conflict" | "tooManyAttempts" | "unauthorized" | "server" | "noConnection";
 
 export class ApiError extends Error {
     constructor(
-        message: string,
         public status: number,
+        public key: ClientErrorKey,
+        public text: LocalizedTextDto | null = null,
         public errors: ValidationError[] = [],
         public conflict = false
     ) {
-        super(message);
+        super(text?.message ?? key);
         this.name = "ApiError";
     }
 }
@@ -34,27 +38,38 @@ async function readBody(response: Response): Promise<unknown> {
     }
 }
 
+function isLocalizedText(value: unknown): value is LocalizedTextDto {
+    const candidate = value as Partial<LocalizedTextDto> | null;
+    return (
+        !!candidate &&
+        typeof candidate.code === "string" &&
+        typeof candidate.message === "string" &&
+        !!candidate.args &&
+        typeof candidate.args === "object"
+    );
+}
+
 function toApiError(response: Response, body: unknown): ApiError {
-    const payload = (body ?? {}) as {
-        errors?: ValidationError[];
-        message?: string;
-        title?: string;
-    };
-    const errors = Array.isArray(payload.errors) ? payload.errors : [];
-    const text = errors[0]?.message ?? payload.message;
+    const payload = (body ?? {}) as { errors?: unknown };
+    const errors = Array.isArray(payload.errors)
+        ? (payload.errors as unknown[])
+              .filter(isLocalizedText)
+              .map(error => error as ValidationError)
+        : [];
+    const text = errors[0] ?? (isLocalizedText(body) ? body : null);
     if (response.status === 400) {
-        return new ApiError(text ?? "Некорректный запрос", 400, errors);
+        return new ApiError(400, "badRequest", text, errors);
     }
     if (response.status === 409) {
-        return new ApiError(text ?? "Данные изменились, обновите страницу", 409, errors, true);
+        return new ApiError(409, "conflict", text, errors, true);
     }
     if (response.status === 429) {
-        return new ApiError("Слишком много попыток, подождите минуту", 429, errors);
+        return new ApiError(429, "tooManyAttempts", null, errors);
     }
     if (response.status === 401) {
-        return new ApiError("Требуется вход", 401, errors);
+        return new ApiError(401, "unauthorized", null, errors);
     }
-    return new ApiError(text ?? `Ошибка сервера (${response.status})`, response.status, errors);
+    return new ApiError(response.status, "server", text, errors);
 }
 
 async function request<T>(
@@ -83,7 +98,7 @@ async function request<T>(
         if (error instanceof DOMException && error.name === "AbortError") {
             throw error;
         }
-        throw new ApiError("Нет связи с сервером Stowage", 0);
+        throw new ApiError(0, "noConnection");
     }
     if (response.ok) {
         return (await readBody(response)) as T;

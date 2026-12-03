@@ -1,17 +1,10 @@
 using System.Text.RegularExpressions;
 using Stowage.Core.Planning;
+using Stowage.Core.Texts;
 
 namespace Stowage.Core.Settings {
     public static class StowageSettingsValidator {
-        const string NotSetMessage = "Значение не задано.";
-        const string PatternNotCompiledFormat = "Регулярное выражение не компилируется: {0}";
-        const string GroupNameInvalidFormat = "Имя группы «{0}» недопустимо: только латиница и цифры, первая — буква.";
-        const string UnknownTokenFormat = "Неизвестный токен {0}. Допустимы: {1}.";
-        const string TransmissionUrlInvalidMessage =
-            "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #.";
-        const string TransmissionUrlCredentialsMessage =
-            "Логин и пароль укажите в отдельных полях, а не в адресе.";
-        const string MalformedTokenMessage = "Шаблон содержит незакрытую или лишнюю фигурную скобку. Токены записываются как {имя} или {имя:00}.";
+        static readonly LocalizedText NotSet = new(TextCodes.ValueNotSet);
 
         static readonly Regex GroupNameMatcher = new("^[A-Za-z][A-Za-z0-9]*$");
 
@@ -19,13 +12,11 @@ namespace Stowage.Core.Settings {
             List<ValidationError> errors = [];
 
             if(settings.PollIntervalSeconds is < 10 or > 3600) {
-                errors.Add(new ValidationError(
-                    "pollIntervalSeconds",
-                    "Интервал опроса должен быть от 10 до 3600 секунд."));
+                errors.Add(new ValidationError("pollIntervalSeconds", new LocalizedText(TextCodes.PollIntervalRange)));
             }
 
             if(settings.RetentionDays is < 1 or > 3650) {
-                errors.Add(new ValidationError("retentionDays", "Срок хранения должен быть от 1 до 3650 дней."));
+                errors.Add(new ValidationError("retentionDays", new LocalizedText(TextCodes.RetentionRange)));
             }
 
             errors.AddRange(ValidateTransmission(settings.Transmission));
@@ -38,22 +29,22 @@ namespace Stowage.Core.Settings {
 
         public static IReadOnlyList<ValidationError> ValidateTransmission(TransmissionConnection? connection) {
             if(connection == null) {
-                return [new ValidationError("transmission", NotSetMessage)];
+                return [new ValidationError("transmission", NotSet)];
             }
 
             List<ValidationError> errors = [];
             if(connection.Url == null) {
-                errors.Add(new ValidationError("transmission.url", NotSetMessage));
+                errors.Add(new ValidationError("transmission.url", NotSet));
             } else if(connection.Url.Length > 0 && !IsValidTransmissionUrl(connection.Url)) {
-                errors.Add(new ValidationError("transmission.url", TransmissionUrlInvalidMessage));
+                errors.Add(new ValidationError("transmission.url", new LocalizedText(TextCodes.TransmissionUrlInvalid)));
             } else if(HasCredentialsInUrl(connection.Url)) {
-                errors.Add(new ValidationError("transmission.url", TransmissionUrlCredentialsMessage));
+                errors.Add(new ValidationError("transmission.url", new LocalizedText(TextCodes.TransmissionUrlCredentials)));
             }
 
             if(connection.User == null) {
-                errors.Add(new ValidationError("transmission.user", NotSetMessage));
+                errors.Add(new ValidationError("transmission.user", NotSet));
             } else if(connection.User.Length == 0 && !string.IsNullOrEmpty(connection.Password)) {
-                errors.Add(new ValidationError("transmission.user", "Пароль задан без логина."));
+                errors.Add(new ValidationError("transmission.user", new LocalizedText(TextCodes.PasswordWithoutUser)));
             }
 
             return errors;
@@ -72,17 +63,17 @@ namespace Stowage.Core.Settings {
 
         static string? ValidatePathMapping(PathMapping? mapping, List<ValidationError> errors) {
             if(mapping == null) {
-                errors.Add(new ValidationError("pathMapping", NotSetMessage));
+                errors.Add(new ValidationError("pathMapping", NotSet));
                 return null;
             }
 
             if(mapping.TransmissionDownloadDir == null || !mapping.TransmissionDownloadDir.StartsWith('/')) {
                 errors.Add(new ValidationError(
                     "pathMapping.transmissionDownloadDir",
-                    "Папка загрузок Transmission должна быть абсолютным путём, например /downloads."));
+                    new LocalizedText(TextCodes.DownloadDirNotAbsolute)));
             }
 
-            string? sourceError = LibraryPathValidator.Validate(mapping.LibrarySourceDir);
+            LocalizedText? sourceError = LibraryPathValidator.Validate(mapping.LibrarySourceDir);
             if(sourceError != null) {
                 errors.Add(new ValidationError("pathMapping.librarySourceDir", sourceError));
                 return null;
@@ -93,24 +84,20 @@ namespace Stowage.Core.Settings {
 
         static void ValidateCleanup(CleanupPolicy? cleanup, string field, List<ValidationError> errors) {
             if(cleanup == null) {
-                errors.Add(new ValidationError(field, NotSetMessage));
+                errors.Add(new ValidationError(field, NotSet));
                 return;
             }
 
             if(cleanup.SeedDays is { } seedDays && (!double.IsFinite(seedDays) || seedDays < 0)) {
-                errors.Add(new ValidationError(
-                    field + ".seedDays",
-                    "Срок раздачи должен быть числом не меньше 0."));
+                errors.Add(new ValidationError(field + ".seedDays", new LocalizedText(TextCodes.SeedDaysInvalid)));
             }
 
             if(cleanup.Ratio is { } ratio && (!double.IsFinite(ratio) || ratio < 0)) {
-                errors.Add(new ValidationError(field + ".ratio", "Ратио должно быть числом не меньше 0."));
+                errors.Add(new ValidationError(field + ".ratio", new LocalizedText(TextCodes.RatioInvalid)));
             }
 
             if(cleanup.Kind == CleanupKind.AfterThreshold && !(cleanup.SeedDays > 0) && !(cleanup.Ratio > 0)) {
-                errors.Add(new ValidationError(
-                    field + ".kind",
-                    "Для очистки после порога задайте срок раздачи или ратио."));
+                errors.Add(new ValidationError(field + ".kind", new LocalizedText(TextCodes.ThresholdRequired)));
             }
         }
 
@@ -119,7 +106,7 @@ namespace Stowage.Core.Settings {
             string? sourceDir,
             List<ValidationError> errors) {
             if(categories == null) {
-                errors.Add(new ValidationError("categories", NotSetMessage));
+                errors.Add(new ValidationError("categories", NotSet));
                 return;
             }
 
@@ -128,16 +115,16 @@ namespace Stowage.Core.Settings {
                 Category? category = categories[i];
                 string field = $"categories[{i}]";
                 if(category == null) {
-                    errors.Add(new ValidationError(field, NotSetMessage));
+                    errors.Add(new ValidationError(field, NotSet));
                     continue;
                 }
 
                 if(!ids.Add(category.Id)) {
-                    errors.Add(new ValidationError(field + ".id", "Идентификатор категории не уникален."));
+                    errors.Add(new ValidationError(field + ".id", new LocalizedText(TextCodes.CategoryIdNotUnique)));
                 }
 
                 if(string.IsNullOrWhiteSpace(category.Name)) {
-                    errors.Add(new ValidationError(field + ".name", "Укажите название категории."));
+                    errors.Add(new ValidationError(field + ".name", new LocalizedText(TextCodes.CategoryNameRequired)));
                 }
 
                 ValidateDestination(category.Destination, sourceDir, field + ".destination", errors);
@@ -147,13 +134,11 @@ namespace Stowage.Core.Settings {
                 }
 
                 if(category.IncludeExtensions == null) {
-                    errors.Add(new ValidationError(field + ".includeExtensions", NotSetMessage));
+                    errors.Add(new ValidationError(field + ".includeExtensions", NotSet));
                 }
 
                 if(category.MinFileSizeMiB < 0) {
-                    errors.Add(new ValidationError(
-                        field + ".minFileSizeMiB",
-                        "Минимальный размер файла не может быть отрицательным."));
+                    errors.Add(new ValidationError(field + ".minFileSizeMiB", new LocalizedText(TextCodes.MinFileSizeNegative)));
                 }
 
                 if(category.Cleanup != null && category.Action != FileAction.Move) {
@@ -164,7 +149,7 @@ namespace Stowage.Core.Settings {
 
         static void ValidateDestination(string? destination, string? sourceDir, string field, List<ValidationError> errors) {
             if(destination == null) {
-                errors.Add(new ValidationError(field, NotSetMessage));
+                errors.Add(new ValidationError(field, NotSet));
                 return;
             }
 
@@ -172,13 +157,13 @@ namespace Stowage.Core.Settings {
                 return;
             }
 
-            string? pathError = LibraryPathValidator.Validate(destination);
+            LocalizedText? pathError = LibraryPathValidator.Validate(destination);
             if(pathError != null) {
                 errors.Add(new ValidationError(field, pathError));
             } else if(sourceDir != null && PathMapper.IsWithin(destination, sourceDir)) {
-                errors.Add(new ValidationError(field, "Папка назначения находится внутри папки загрузок."));
+                errors.Add(new ValidationError(field, new LocalizedText(TextCodes.DestinationInsideDownloads)));
             } else if(sourceDir != null && PathMapper.IsWithin(sourceDir, destination)) {
-                errors.Add(new ValidationError(field, "Папка назначения содержит папку загрузок."));
+                errors.Add(new ValidationError(field, new LocalizedText(TextCodes.DestinationContainsDownloads)));
             }
         }
 
@@ -189,7 +174,7 @@ namespace Stowage.Core.Settings {
 
         static HashSet<string>? ValidateNamePattern(string? namePattern, string field, List<ValidationError> errors) {
             if(namePattern == null) {
-                errors.Add(new ValidationError(field, NotSetMessage));
+                errors.Add(new ValidationError(field, NotSet));
                 return null;
             }
 
@@ -201,7 +186,7 @@ namespace Stowage.Core.Settings {
             try {
                 regex = new Regex(namePattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
             } catch(ArgumentException ex) {
-                errors.Add(new ValidationError(field, string.Format(PatternNotCompiledFormat, ex.Message)));
+                errors.Add(new ValidationError(field, new LocalizedText(TextCodes.PatternNotCompiled, ("error", ex.Message))));
                 return null;
             }
 
@@ -214,7 +199,7 @@ namespace Stowage.Core.Settings {
                 if(GroupNameMatcher.IsMatch(groupName)) {
                     groups.Add(groupName);
                 } else {
-                    errors.Add(new ValidationError(field, string.Format(GroupNameInvalidFormat, groupName)));
+                    errors.Add(new ValidationError(field, new LocalizedText(TextCodes.GroupNameInvalid, ("group", groupName))));
                 }
             }
 
@@ -223,7 +208,7 @@ namespace Stowage.Core.Settings {
 
         static void ValidateTemplate(string? template, HashSet<string>? groups, string field, List<ValidationError> errors) {
             if(template == null) {
-                errors.Add(new ValidationError(field, NotSetMessage));
+                errors.Add(new ValidationError(field, NotSet));
                 return;
             }
 
@@ -235,18 +220,20 @@ namespace Stowage.Core.Settings {
             foreach(Match token in PathTemplateRenderer.TokenMatcher.Matches(template)) {
                 if(!known.Contains(token.Groups[1].Value)) {
                     string allowed = string.Join(", ", known.Select(t => "{" + t + "}"));
-                    errors.Add(new ValidationError(field, string.Format(UnknownTokenFormat, "{" + token.Groups[1].Value + "}", allowed)));
+                    errors.Add(new ValidationError(
+                        field,
+                        new LocalizedText(TextCodes.UnknownToken, ("token", "{" + token.Groups[1].Value + "}"), ("allowed", allowed))));
                     return;
                 }
             }
 
             if(PathTemplateRenderer.TokenMatcher.Replace(template, "").AsSpan().IndexOfAny('{', '}') >= 0) {
-                errors.Add(new ValidationError(field, MalformedTokenMessage));
+                errors.Add(new ValidationError(field, new LocalizedText(TextCodes.MalformedToken)));
                 return;
             }
 
             string probe = PathTemplateRenderer.TokenMatcher.Replace(template, match => match.Groups[2].Success ? "1" : "x");
-            string? pathError = LibraryPathValidator.Validate(probe);
+            LocalizedText? pathError = LibraryPathValidator.Validate(probe);
             if(pathError != null) {
                 errors.Add(new ValidationError(field, pathError));
             }
@@ -257,7 +244,7 @@ namespace Stowage.Core.Settings {
             IReadOnlyList<Category>? categories,
             List<ValidationError> errors) {
             if(rules == null) {
-                errors.Add(new ValidationError("rules", NotSetMessage));
+                errors.Add(new ValidationError("rules", NotSet));
                 return;
             }
 
@@ -269,20 +256,20 @@ namespace Stowage.Core.Settings {
                 ClassificationRule? rule = rules[i];
                 string field = $"rules[{i}]";
                 if(rule == null) {
-                    errors.Add(new ValidationError(field, NotSetMessage));
+                    errors.Add(new ValidationError(field, NotSet));
                     continue;
                 }
 
                 if(!ids.Add(rule.Id)) {
-                    errors.Add(new ValidationError(field + ".id", "Идентификатор правила не уникален."));
+                    errors.Add(new ValidationError(field + ".id", new LocalizedText(TextCodes.RuleIdNotUnique)));
                 }
 
                 if(string.IsNullOrWhiteSpace(rule.Name)) {
-                    errors.Add(new ValidationError(field + ".name", "Укажите название правила."));
+                    errors.Add(new ValidationError(field + ".name", new LocalizedText(TextCodes.RuleNameRequired)));
                 }
 
                 if(!categoryIds.Contains(rule.CategoryId)) {
-                    errors.Add(new ValidationError(field + ".categoryId", "Выбранная категория не существует."));
+                    errors.Add(new ValidationError(field + ".categoryId", new LocalizedText(TextCodes.RuleCategoryMissing)));
                 }
 
                 ValidateConditions(rule, field, errors);
@@ -291,19 +278,19 @@ namespace Stowage.Core.Settings {
 
         static void ValidateConditions(ClassificationRule rule, string field, List<ValidationError> errors) {
             if(rule.Labels == null) {
-                errors.Add(new ValidationError(field + ".labels", NotSetMessage));
+                errors.Add(new ValidationError(field + ".labels", NotSet));
             }
 
             if(rule.TrackerDomain == null) {
-                errors.Add(new ValidationError(field + ".trackerDomain", NotSetMessage));
+                errors.Add(new ValidationError(field + ".trackerDomain", NotSet));
             }
 
             if(rule.NamePattern == null) {
-                errors.Add(new ValidationError(field + ".namePattern", NotSetMessage));
+                errors.Add(new ValidationError(field + ".namePattern", NotSet));
             }
 
             if(rule.Extensions == null) {
-                errors.Add(new ValidationError(field + ".extensions", NotSetMessage));
+                errors.Add(new ValidationError(field + ".extensions", NotSet));
             }
 
             if(rule.Labels == null || rule.TrackerDomain == null || rule.NamePattern == null || rule.Extensions == null) {
@@ -315,31 +302,29 @@ namespace Stowage.Core.Settings {
                 || rule.NamePattern.Length > 0
                 || rule.Extensions.Count > 0;
             if(!hasCondition) {
-                errors.Add(new ValidationError(field, "Задайте хотя бы одно условие."));
+                errors.Add(new ValidationError(field, new LocalizedText(TextCodes.ConditionRequired)));
             }
 
             if(rule.NamePattern.Length > 0 && !IsValidRegex(rule.NamePattern)) {
-                errors.Add(new ValidationError(
-                    field + ".namePattern",
-                    "Шаблон имени не является корректным регулярным выражением."));
+                errors.Add(new ValidationError(field + ".namePattern", new LocalizedText(TextCodes.RulePatternInvalid)));
             }
 
             if(rule.Extensions.Count > 0 && rule.MinExtensionSharePercent is < 1 or > 100) {
                 errors.Add(new ValidationError(
                     field + ".minExtensionSharePercent",
-                    "Доля расширений должна быть от 1 до 100 процентов."));
+                    new LocalizedText(TextCodes.ExtensionShareRange)));
             }
 
             if(rule.MaxMatchingFiles < 1) {
                 errors.Add(new ValidationError(
                     field + ".maxMatchingFiles",
-                    "Максимальное число файлов должно быть не меньше 1."));
+                    new LocalizedText(TextCodes.MaxFilesMin)));
             }
 
             if(rule.MaxMatchingFiles != null && rule.Extensions.Count == 0) {
                 errors.Add(new ValidationError(
                     field + ".maxMatchingFiles",
-                    "Максимальное число файлов задаётся только вместе с расширениями."));
+                    new LocalizedText(TextCodes.MaxFilesNeedsExtensions)));
             }
         }
 

@@ -1,11 +1,13 @@
 <template>
     <q-page class="page-wrap">
         <div v-if="!settings.draft" class="text-grey-7">
-            {{ settings.loadError ?? "Загружаю настройки…" }}
+            {{
+                settings.loadError ? describeError(settings.loadError) : t("common.loadingSettings")
+            }}
         </div>
         <template v-else>
-            <SaveBar label="Сохранить" />
-            <ValidationErrorList :errors="otherErrors" title="Не удалось сохранить" />
+            <SaveBar :label="t('common.save')" />
+            <ValidationErrorList :errors="otherErrors" :title="t('common.saveFailed')" />
             <div class="row q-col-gutter-md">
                 <div class="col-12 col-md-3">
                     <q-list class="surface" separator>
@@ -18,19 +20,19 @@
                             @click="select(item.id)"
                         >
                             <q-item-section>
-                                <q-item-label>{{ item.name || "Без названия" }}</q-item-label>
+                                <q-item-label>{{ item.name || t("common.untitled") }}</q-item-label>
                                 <q-item-label
                                     caption
                                     :class="item.destination ? 'mono' : 'text-warning'"
                                 >
-                                    {{ item.destination || "Папка не указана" }}
+                                    {{ item.destination || t("categories.noFolder") }}
                                 </q-item-label>
                             </q-item-section>
                             <q-item-section v-if="problemFor(item.id, index)" side>
                                 <q-icon
                                     name="sym_o_warning"
                                     color="negative"
-                                    aria-label="Есть проблема"
+                                    :aria-label="t('categories.problem')"
                                 >
                                     <q-tooltip>{{ problemFor(item.id, index) }}</q-tooltip>
                                 </q-icon>
@@ -41,7 +43,7 @@
                         flat
                         no-caps
                         icon="sym_o_add"
-                        label="Добавить категорию"
+                        :label="t('categories.add')"
                         class="q-mt-sm"
                         @click="add"
                     />
@@ -58,12 +60,12 @@
                             no-caps
                             color="negative"
                             icon="sym_o_delete"
-                            label="Удалить категорию"
+                            :label="t('categories.remove')"
                             class="q-mt-md"
                             @click="remove"
                         />
                     </template>
-                    <div v-else class="text-grey-7">Категорий пока нет. Добавьте первую.</div>
+                    <div v-else class="text-grey-7">{{ t("categories.empty") }}</div>
                 </div>
                 <div class="col-12 col-md-4">
                     <CategoryPreviewPanel v-if="current" :category="current" />
@@ -76,17 +78,21 @@
 <script setup lang="ts">
 import { computed, onMounted } from "vue";
 import { Dialog } from "quasar";
+import { useI18n } from "vue-i18n";
 import { useRoute, useRouter } from "vue-router";
 import type { Category } from "@/api/types";
 import CategoryEditor from "@/components/CategoryEditor.vue";
 import CategoryPreviewPanel from "@/components/CategoryPreviewPanel.vue";
 import SaveBar from "@/components/SaveBar.vue";
 import ValidationErrorList from "@/components/ValidationErrorList.vue";
+import { localize } from "@/i18n";
 import { useDiagnosticsStore } from "@/stores/diagnostics";
 import { useSettingsStore } from "@/stores/settings";
+import { describeError } from "@/utils/describeError";
 import { errorsUnder, stripPrefix } from "@/utils/fieldErrors";
 import { newGuid } from "@/utils/guid";
 
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const settings = useSettingsStore();
@@ -123,7 +129,7 @@ function select(id: string): void {
 function problemFor(id: string, index: number): string | null {
     const validation = errorsUnder(settings.errors, `categories[${index}]`)[0];
     if (validation) {
-        return validation.message;
+        return localize(validation);
     }
     const info = diagnostics.forCategory(id);
     const category = settings.draft?.categories[index];
@@ -131,10 +137,10 @@ function problemFor(id: string, index: number): string | null {
         return null;
     }
     if (!info.exists || !info.writable) {
-        return info.message ?? "Папка недоступна для записи";
+        return info.message ? localize(info.message) : t("categories.notWritable");
     }
     if (category.action === "Hardlink" && !info.hardlinkSupported) {
-        return info.message ?? "Хардлинк не работает";
+        return info.message ? localize(info.message) : t("categories.noHardlink");
     }
     return null;
 }
@@ -145,7 +151,7 @@ function add(): void {
     }
     const category: Category = {
         id: newGuid(),
-        name: "Новая категория",
+        name: t("categories.newName"),
         destination: "",
         layout: "PreserveStructure",
         template: "",
@@ -173,20 +179,23 @@ function remove(): void {
     if (usedBy.length > 0) {
         Dialog.create({
             color: "primary",
-            title: "Категорию нельзя удалить",
-            message: `На категорию «${target.name}» ссылаются правила: ${usedBy
-                .map(rule => `«${rule.name}»`)
-                .join(", ")}. Сначала измените или удалите их.`,
-            ok: { label: "Понятно", noCaps: true, flat: true },
+            title: t("categories.cannotDeleteTitle"),
+            message: t("categories.cannotDeleteMessage", {
+                category: target.name,
+                rules: usedBy
+                    .map(rule => t("common.quoted", { text: rule.name }))
+                    .join(t("common.listSeparator")),
+            }),
+            ok: { label: t("common.gotIt"), noCaps: true, flat: true },
         });
         return;
     }
     Dialog.create({
         color: "primary",
-        title: "Удалить категорию",
-        message: `Удалить категорию «${target.name}»? Уже разложенные файлы останутся на месте.`,
-        cancel: { label: "Отмена", flat: true, noCaps: true },
-        ok: { label: "Удалить", color: "negative", noCaps: true },
+        title: t("categories.deleteTitle"),
+        message: t("categories.deleteMessage", { category: target.name }),
+        cancel: { label: t("common.cancel"), flat: true, noCaps: true },
+        ok: { label: t("common.delete"), color: "negative", noCaps: true },
         persistent: true,
     }).onOk(() => {
         if (!settings.draft) {

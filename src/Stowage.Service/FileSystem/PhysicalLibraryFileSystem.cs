@@ -2,13 +2,11 @@ using Microsoft.Extensions.Options;
 using Stowage.Core.Execution;
 using Stowage.Core.Placements;
 using Stowage.Core.Planning;
+using Stowage.Core.Texts;
 using Stowage.Service.Configuration;
 
 namespace Stowage.Service.FileSystem {
     public class PhysicalLibraryFileSystem : ILibraryFileSystem {
-        const string NotRegularFileFormat = "Ожидался обычный файл: {0}";
-        const string SymbolicLinkFormat = "Путь содержит символическую ссылку: {0}";
-        const string OutsideRootFormat = "Путь выходит за пределы библиотеки: {0}";
         const string ProbePrefix = ".stowage-probe-";
 
         readonly string root;
@@ -24,7 +22,7 @@ namespace Stowage.Service.FileSystem {
         public FileFingerprint? GetFingerprint(string path) {
             string full = Resolve(path);
             if(Directory.Exists(full)) {
-                throw new PlacementException(string.Format(NotRegularFileFormat, path));
+                throw new PlacementException(new LocalizedText(TextCodes.NotRegularFile, ("path", path)));
             }
 
             FileInfo info = new(full);
@@ -119,16 +117,26 @@ namespace Stowage.Service.FileSystem {
                 bool sourceExists = DirectoryExists(sourceDirectory);
                 bool destinationExists = DirectoryExists(destinationDirectory);
                 if(!sourceExists) {
-                    return new LibraryProbeResult(false, destinationExists, false, false, $"Папка загрузок не найдена: {sourceDirectory}");
+                    return new LibraryProbeResult(
+                        false,
+                        destinationExists,
+                        false,
+                        false,
+                        new LocalizedText(TextCodes.DownloadDirNotFound, ("path", sourceDirectory)));
                 }
 
                 if(!destinationExists) {
-                    return new LibraryProbeResult(true, false, false, false, $"Папка назначения не найдена: {destinationDirectory}");
+                    return new LibraryProbeResult(
+                        true,
+                        false,
+                        false,
+                        false,
+                        new LocalizedText(TextCodes.DestinationDirNotFound, ("path", destinationDirectory)));
                 }
 
                 return ProbeDestination(sourceDirectory, destinationDirectory);
             } catch(LibraryPathException ex) {
-                return new LibraryProbeResult(false, false, false, false, ex.Message);
+                return new LibraryProbeResult(false, false, false, false, ex.Text);
             }
         }
 
@@ -139,7 +147,12 @@ namespace Stowage.Service.FileSystem {
                 using(new FileStream(probePath, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
                 }
             } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
-                return new LibraryProbeResult(true, true, false, false, $"Нет записи в папку назначения: {ex.Message}");
+                return new LibraryProbeResult(
+                    true,
+                    true,
+                    false,
+                    false,
+                    new LocalizedText(TextCodes.DestinationNotWritable, ("error", ex.Message)));
             }
 
             try {
@@ -150,14 +163,16 @@ namespace Stowage.Service.FileSystem {
                     })
                     .FirstOrDefault();
                 if(sourceFile == null) {
-                    return new LibraryProbeResult(true, true, true, false, "В папке загрузок нет файлов, проверить хардлинк нельзя.");
+                    return new LibraryProbeResult(true, true, true, false, new LocalizedText(TextCodes.NoFilesForHardlinkCheck));
                 }
 
                 string linkPath = probePath + ".link";
                 try {
                     HardLinkNative.CreateHardLink(sourceFile, linkPath);
-                } catch(Exception ex) when(ex is PlacementException or IOException or UnauthorizedAccessException) {
-                    return new LibraryProbeResult(true, true, true, false, ex.Message);
+                } catch(PlacementException ex) {
+                    return new LibraryProbeResult(true, true, true, false, ex.Text);
+                } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                    return new LibraryProbeResult(true, true, true, false, new LocalizedText(TextCodes.HardlinkCheckFailed, ("error", ex.Message)));
                 } finally {
                     File.Delete(linkPath);
                 }
@@ -169,14 +184,14 @@ namespace Stowage.Service.FileSystem {
         }
 
         string Resolve(string relativePath) {
-            string? error = LibraryPathValidator.Validate(relativePath);
+            LocalizedText? error = LibraryPathValidator.Validate(relativePath);
             if(error != null) {
                 throw new LibraryPathException(error);
             }
 
             string full = Path.GetFullPath(Path.Combine(root, relativePath));
             if(!full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal)) {
-                throw new LibraryPathException(string.Format(OutsideRootFormat, relativePath));
+                throw new LibraryPathException(new LocalizedText(TextCodes.OutsideLibrary, ("path", relativePath)));
             }
 
             string current = root;
@@ -187,7 +202,7 @@ namespace Stowage.Service.FileSystem {
                 }
 
                 if(attributes.HasFlag(FileAttributes.ReparsePoint)) {
-                    throw new LibraryPathException(string.Format(SymbolicLinkFormat, relativePath));
+                    throw new LibraryPathException(new LocalizedText(TextCodes.SymbolicLink, ("path", relativePath)));
                 }
             }
 

@@ -120,9 +120,15 @@ export interface StowageSettings {
     rules: ClassificationRule[];
 }
 
-export interface ValidationError {
-    field: string;
+export interface LocalizedTextDto {
+    code: string;
+    args: Record<string, string>;
+    nested?: Record<string, LocalizedTextDto>;
     message: string;
+}
+
+export interface ValidationError extends LocalizedTextDto {
+    field: string;
 }
 
 export interface PlannedFile {
@@ -135,7 +141,7 @@ export interface PlannedFile {
 export interface SkippedFile {
     path: string;
     reason: SkipReason;
-    detail: string | null;
+    detail: LocalizedTextDto | null;
 }
 
 export interface PlacementPlan {
@@ -144,8 +150,8 @@ export interface PlacementPlan {
     files: PlannedFile[];
     skippedFiles: SkippedFile[];
     coversAllFiles: boolean;
-    error: string | null;
-    warning: string | null;
+    error: LocalizedTextDto | null;
+    warning: LocalizedTextDto | null;
 }
 
 export interface JournalEntry {
@@ -154,7 +160,7 @@ export interface JournalEntry {
     level: JournalLevel;
     placementId: string | null;
     torrentName: string;
-    message: string;
+    message: LocalizedTextDto;
 }
 
 export interface HealthDto {
@@ -164,7 +170,7 @@ export interface HealthDto {
 
 export interface StatusDto {
     mode: ProcessingMode;
-    transmission: { connected: boolean; error: string | null; version: string | null };
+    transmission: { connected: boolean; error: LocalizedTextDto | null; version: string | null };
     lastScanAt: string | null;
     nextScanAt: string | null;
     counts: Record<PlacementStatus, number>;
@@ -176,8 +182,8 @@ export interface PlacementSummaryDto {
     status: PlacementStatus;
     categoryId: string | null;
     categoryName: string | null;
-    reason: string;
-    error: string | null;
+    reason: LocalizedTextDto;
+    error: LocalizedTextDto | null;
     destinationRoot: string;
     fileCount: number;
     totalBytes: number;
@@ -218,7 +224,11 @@ export interface PreviewRequest {
 }
 
 export interface PreviewResultDto {
-    classification: { categoryId: string | null; ruleName: string | null; reason: string };
+    classification: {
+        categoryId: string | null;
+        ruleName: string | null;
+        reason: LocalizedTextDto;
+    };
     plan: PlacementPlan | null;
 }
 
@@ -236,12 +246,12 @@ export interface CategoryDiagnosticsDto {
     exists: boolean;
     writable: boolean;
     hardlinkSupported: boolean;
-    message: string | null;
+    message: LocalizedTextDto | null;
 }
 
 export interface TransmissionDiagnosticsDto {
     ok: boolean;
-    message: string;
+    text: LocalizedTextDto;
 }
 
 export interface DiagnosticsDto {
@@ -254,5 +264,6 @@ export interface JournalQuery {
     placementId?: string;
     minLevel?: JournalLevel;
     search?: string;
+    codes?: string[];
     limit?: number;
 }

@@ -7,6 +7,7 @@ import { settingsApi } from "@/api/settings";
 import type { StowageSettings } from "@/api/types";
 import { useSettingsStore } from "@/stores/settings";
 import TransmissionSettingsCard from "../TransmissionSettingsCard.vue";
+import { withI18n } from "@/test/i18n";
 
 vi.mock("@/api/settings", () => ({
     settingsApi: {
@@ -38,7 +39,7 @@ function mountCard(password: string | null) {
     const store = useSettingsStore();
     store.saved = settings(password);
     store.draft = settings(password);
-    const wrapper = mount(TransmissionSettingsCard, { global: { plugins: [Quasar] } });
+    const wrapper = mount(TransmissionSettingsCard, { global: { plugins: [Quasar, withI18n()] } });
     return { store, wrapper };
 }
 
@@ -89,7 +90,14 @@ describe("TransmissionSettingsCard", () => {
     });
 
     it("checks the draft connection and shows the version", async () => {
-        api.testTransmission.mockResolvedValue({ ok: true, message: "4.1.4" });
+        api.testTransmission.mockResolvedValue({
+            ok: true,
+            text: {
+                code: "transmissionVersion",
+                args: { version: "4.1.4" },
+                message: "Connected, Transmission 4.1.4",
+            },
+        });
         const { store, wrapper } = mountCard(null);
         store.draft!.transmission.url = "192.168.1.50:9091";
         await button(wrapper, "Проверить подключение").trigger("click");
@@ -106,7 +114,11 @@ describe("TransmissionSettingsCard", () => {
     it("shows the error text of a failed check", async () => {
         api.testTransmission.mockResolvedValue({
             ok: false,
-            message: "Transmission вернул HTTP 401. Проверьте логин и пароль RPC.",
+            text: {
+                code: "transmissionUnauthorized",
+                args: {},
+                message: "Transmission returned HTTP 401. Check the RPC user name and password.",
+            },
         });
         const { wrapper } = mountCard(null);
         await button(wrapper, "Проверить подключение").trigger("click");
@@ -119,9 +131,13 @@ describe("TransmissionSettingsCard", () => {
     it("shows a validation error at the address field", async () => {
         const message =
             "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #.";
-        api.testTransmission.mockRejectedValue(
-            new ApiError(message, 400, [{ field: "transmission.url", message }])
-        );
+        const error = {
+            field: "transmission.url",
+            code: "transmissionUrlInvalid",
+            args: {},
+            message: "Transmission URL must look like http://192.168.1.10:9091/transmission/rpc.",
+        };
+        api.testTransmission.mockRejectedValue(new ApiError(400, "badRequest", error, [error]));
         const { wrapper } = mountCard(null);
         await button(wrapper, "Проверить подключение").trigger("click");
         await flushPromises();

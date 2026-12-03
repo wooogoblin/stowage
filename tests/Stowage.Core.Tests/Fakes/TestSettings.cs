@@ -24,9 +24,9 @@ namespace Stowage.Core.Tests.Fakes {
 
         static string DestinationOf(string name) {
             return name switch {
-                "Сериалы" => "VIDEO/Series",
-                "Фильмы" => "VIDEO/Movies",
-                "Музыка" => "MUSIC",
+                "TV Shows" => "VIDEO/Series",
+                "Movies" => "VIDEO/Movies",
+                "Music" => "MUSIC",
                 _ => "BOOKS"
             };
         }

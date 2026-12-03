@@ -2,12 +2,12 @@
     <div class="column q-gutter-y-md">
         <q-card flat class="surface">
             <q-card-section>
-                <div class="text-subtitle1">Название</div>
+                <div class="text-subtitle1">{{ t("categoryEditor.name") }}</div>
                 <q-input
                     v-model="category.name"
                     dense
                     outlined
-                    label="Название категории"
+                    :label="t('categoryEditor.nameLabel')"
                     :error="!!errorFor(errors, 'name')"
                     :error-message="errorFor(errors, 'name')"
                 />
@@ -16,13 +16,13 @@
 
         <q-card flat class="surface">
             <q-card-section>
-                <div class="text-subtitle1">Куда</div>
+                <div class="text-subtitle1">{{ t("categoryEditor.destination") }}</div>
                 <q-input
                     v-model="category.destination"
                     dense
                     outlined
-                    label="Папка в библиотеке"
-                    hint="Путь от корня библиотеки, например Movies. Пусто — категория не раскладывает файлы"
+                    :label="t('categoryEditor.destinationLabel')"
+                    :hint="t('categoryEditor.destinationHint')"
                     :error="!!errorFor(errors, 'destination')"
                     :error-message="errorFor(errors, 'destination')"
                 />
@@ -34,7 +34,7 @@
 
         <q-card flat class="surface">
             <q-card-section>
-                <div class="text-subtitle1">Структура</div>
+                <div class="text-subtitle1">{{ t("categoryEditor.structure") }}</div>
                 <q-list>
                     <q-item
                         v-for="layout in layouts"
@@ -47,28 +47,30 @@
                             <q-radio
                                 v-model="category.layout"
                                 :val="layout"
-                                :aria-label="layoutTexts[layout].title"
+                                :aria-label="t(`layoutKind.${layout}.title`)"
                             />
                         </q-item-section>
                         <q-item-section>
-                            <q-item-label>{{ layoutTexts[layout].title }}</q-item-label>
+                            <q-item-label>{{ t(`layoutKind.${layout}.title`) }}</q-item-label>
                             <q-item-label caption class="wrap-path">
-                                {{ layoutTexts[layout].example }}
+                                {{ t(`layoutKind.${layout}.example`) }}
                             </q-item-label>
                         </q-item-section>
                     </q-item>
                 </q-list>
                 <div v-if="category.layout === 'Template'" class="q-mt-sm template-block">
-                    <div class="text-caption q-mb-xs">Начать с примера</div>
+                    <div class="text-caption q-mb-xs">
+                        {{ t("categoryEditor.startFromExample") }}
+                    </div>
                     <div class="row q-gutter-xs q-mb-md">
                         <q-btn
                             v-for="preset in templatePresets"
-                            :key="preset.name"
+                            :key="preset.key"
                             outline
                             dense
                             no-caps
                             color="primary"
-                            :label="preset.name"
+                            :label="t(`templatePreset.${preset.key}`)"
                             @click="applyPreset(preset.fields)"
                         />
                     </div>
@@ -76,9 +78,9 @@
                         v-model="category.namePattern"
                         dense
                         outlined
-                        label="Разбор имени (необязательно)"
+                        :label="t('categoryEditor.namePattern')"
                         input-class="mono"
-                        hint="Именованные группы, например (?<artist>…), становятся токенами шаблона"
+                        :hint="t('categoryEditor.namePatternHint')"
                         :error="!!errorFor(errors, 'namePattern')"
                         :error-message="errorFor(errors, 'namePattern')"
                     />
@@ -87,7 +89,7 @@
                         dense
                         outlined
                         class="q-mt-md"
-                        label="Шаблон пути"
+                        :label="t('categoryEditor.template')"
                         :error="!!errorFor(errors, 'template')"
                         :error-message="errorFor(errors, 'template')"
                     />
@@ -97,11 +99,11 @@
                             :key="item.token"
                             clickable
                             dense
-                            :aria-label="`Вставить ${item.token}`"
+                            :aria-label="t('categoryEditor.insert', { token: item.token })"
                             @click="category.template += item.token"
                         >
                             {{ item.token }}
-                            <q-tooltip>{{ item.description }}</q-tooltip>
+                            <q-tooltip>{{ t(`templateToken.${item.key}`) }}</q-tooltip>
                         </q-chip>
                         <q-chip
                             v-for="name in groupNames"
@@ -110,29 +112,30 @@
                             dense
                             color="teal-8"
                             text-color="white"
-                            :aria-label="`Вставить ${groupToken(name)}`"
+                            :aria-label="t('categoryEditor.insert', { token: groupToken(name) })"
                             @click="category.template += groupToken(name)"
                         >
                             {{ groupToken(name) }}
-                            <q-tooltip>группа разбора имени</q-tooltip>
+                            <q-tooltip>{{ t("categoryEditor.groupTooltip") }}</q-tooltip>
                         </q-chip>
                     </div>
                     <ul class="text-caption q-pl-md q-my-xs">
                         <li v-for="item in templateTokens" :key="item.token">
-                            <span class="mono">{{ item.token }}</span> — {{ item.description }}
+                            <span class="mono">{{ item.token }}</span> —
+                            {{ t(`templateToken.${item.key}`) }}
                         </li>
-                        <li>{{ customTokensNote }}</li>
+                        <li>{{ t("templateToken.customNote") }}</li>
                     </ul>
                     <q-toggle
                         v-model="category.matchEachFile"
                         class="q-mt-sm"
-                        label="Разбирать путь каждого файла, а не имя раздачи"
+                        :label="t('categoryEditor.matchEachFile')"
                     />
                     <q-toggle
                         v-model="category.keepSubfolders"
-                        label="Сохранять подпапки раздачи (CD1, Subs, BDMV)"
+                        :label="t('categoryEditor.keepSubfolders')"
                     />
-                    <div class="text-caption q-mt-sm">Если имя не подошло</div>
+                    <div class="text-caption q-mt-sm">{{ t("categoryEditor.ifMismatch") }}</div>
                     <q-list>
                         <q-item
                             v-for="policy in mismatchPolicies"
@@ -145,11 +148,11 @@
                                 <q-radio
                                     v-model="category.nameMismatchPolicy"
                                     :val="policy"
-                                    :aria-label="nameMismatchTexts[policy]"
+                                    :aria-label="t(`nameMismatch.${policy}`)"
                                 />
                             </q-item-section>
                             <q-item-section>
-                                <q-item-label>{{ nameMismatchTexts[policy] }}</q-item-label>
+                                <q-item-label>{{ t(`nameMismatch.${policy}`) }}</q-item-label>
                             </q-item-section>
                         </q-item>
                     </q-list>
@@ -159,7 +162,7 @@
 
         <q-card flat class="surface">
             <q-card-section>
-                <div class="text-subtitle1">Действие</div>
+                <div class="text-subtitle1">{{ t("categoryEditor.action") }}</div>
                 <q-list>
                     <q-item
                         v-for="action in actions"
@@ -172,13 +175,13 @@
                             <q-radio
                                 v-model="category.action"
                                 :val="action"
-                                :aria-label="actionTexts[action].title"
+                                :aria-label="t(`fileAction.${action}.title`)"
                             />
                         </q-item-section>
                         <q-item-section>
-                            <q-item-label>{{ actionTexts[action].title }}</q-item-label>
+                            <q-item-label>{{ t(`fileAction.${action}.title`) }}</q-item-label>
                             <q-item-label caption>{{
-                                actionTexts[action].description
+                                t(`fileAction.${action}.description`)
                             }}</q-item-label>
                         </q-item-section>
                     </q-item>
@@ -189,8 +192,7 @@
                     rounded
                     class="bg-warning text-black q-mt-sm"
                 >
-                    После раскладки раздача удаляется из Transmission вместе с файлами. Убедитесь,
-                    что хотите именно этого.
+                    {{ t("categoryEditor.moveWarning") }}
                 </q-banner>
                 <q-select
                     v-model="category.collisionPolicy"
@@ -199,7 +201,7 @@
                     emit-value
                     map-options
                     class="q-mt-md"
-                    label="Если путь уже занят"
+                    :label="t('categoryEditor.collision')"
                     :options="collisionOptions"
                 />
             </q-card-section>
@@ -207,23 +209,20 @@
 
         <q-card flat class="surface">
             <q-card-section>
-                <div class="text-subtitle1">Фильтры</div>
+                <div class="text-subtitle1">{{ t("categoryEditor.filters") }}</div>
                 <ChipsInput
                     v-model="category.includeExtensions"
-                    label="Только расширения"
-                    hint="Пусто — брать все файлы. Например, mkv, mp4"
+                    :label="t('categoryEditor.extensions')"
+                    :hint="t('categoryEditor.extensionsHint')"
                 />
-                <q-toggle
-                    v-model="category.skipExtras"
-                    label="Пропускать сэмплы и служебные файлы"
-                />
+                <q-toggle v-model="category.skipExtras" :label="t('categoryEditor.skipExtras')" />
                 <q-input
                     v-model.number="category.minFileSizeMiB"
                     dense
                     outlined
                     type="number"
                     min="0"
-                    label="Минимальный размер файла, МиБ"
+                    :label="t('categoryEditor.minSize')"
                     :error="!!errorFor(errors, 'minFileSizeMiB')"
                     :error-message="errorFor(errors, 'minFileSizeMiB')"
                 />
@@ -232,9 +231,9 @@
 
         <q-card flat class="surface">
             <q-card-section>
-                <div class="text-subtitle1">Очистка</div>
+                <div class="text-subtitle1">{{ t("categoryEditor.cleanup") }}</div>
                 <div v-if="category.action === 'Move'" class="text-caption q-mb-sm">
-                    Для «Переместить» очистка не используется: раздача удаляется сразу.
+                    {{ t("categoryEditor.moveNoCleanup") }}
                 </div>
                 <CleanupEditor
                     v-model="category.cleanup"
@@ -249,15 +248,13 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import type { Category, CategoryDiagnosticsDto, ValidationError } from "@/api/types";
 import { categoryLayouts, collisionPolicies, fileActions, nameMismatchPolicies } from "@/api/types";
-import { actionTexts } from "@/texts/actionTexts";
-import { collisionTexts } from "@/texts/collisionTexts";
-import { layoutTexts } from "@/texts/layoutTexts";
-import { nameMismatchTexts } from "@/texts/nameMismatchTexts";
+import { localize } from "@/i18n";
 import { templatePresets, type TemplateFields } from "@/texts/templatePresets";
-import { customTokensNote, templateTokens } from "@/texts/templateTokens";
-import { errorFor, errorsUnder } from "@/utils/fieldErrors";
+import { templateTokens } from "@/texts/templateTokens";
+import { errorFor, firstErrorUnder } from "@/utils/fieldErrors";
 import { extractGroupNames } from "@/utils/namePatternGroups";
 import ChipsInput from "./ChipsInput.vue";
 import CleanupEditor from "./CleanupEditor.vue";
@@ -269,13 +266,14 @@ const props = defineProps<{
 
 const category = defineModel<Category>({ required: true });
 
+const { t } = useI18n();
+
 const layouts = categoryLayouts;
 const actions = fileActions;
 const mismatchPolicies = nameMismatchPolicies;
-const collisionOptions = collisionPolicies.map(value => ({
-    label: collisionTexts[value],
-    value,
-}));
+const collisionOptions = computed(() =>
+    collisionPolicies.map(value => ({ label: t(`collision.${value}`), value }))
+);
 
 const groupNames = computed(() => extractGroupNames(category.value.namePattern));
 
@@ -291,29 +289,26 @@ function applyPreset(fields: TemplateFields): void {
     Object.assign(category.value, fields);
 }
 
-const cleanupError = computed(() => errorsUnder(props.errors, "cleanup")[0]?.message);
+const cleanupError = computed(() => firstErrorUnder(props.errors, "cleanup"));
 
 const diagnosticsText = computed(() => {
     const info = props.diagnostics;
     if (!category.value.destination) {
-        return "Папка не указана";
+        return t("categoryEditor.folderNotSet");
     }
     if (!info) {
-        return "Проверка папки ещё не выполнялась";
+        return t("categoryEditor.folderNotChecked");
     }
     if (!info.exists) {
-        return info.message ?? "Папки нет: Stowage создаст её при раскладке";
+        return info.message ? localize(info.message) : t("categoryEditor.folderMissing");
     }
     if (!info.writable) {
-        return info.message ?? "Папка есть, но запись запрещена: проверьте права и PUID/PGID";
+        return info.message ? localize(info.message) : t("categoryEditor.folderNotWritable");
     }
     if (!info.hardlinkSupported) {
-        return (
-            info.message ??
-            "Папка есть, запись разрешена, но хардлинк не работает: выберите действие «Копия»"
-        );
+        return info.message ? localize(info.message) : t("categoryEditor.folderNoHardlink");
     }
-    return "Папка есть, запись разрешена, хардлинк работает";
+    return t("categoryEditor.folderOk");
 });
 
 const diagnosticsClass = computed(() => {

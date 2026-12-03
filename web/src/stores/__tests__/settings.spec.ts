@@ -4,6 +4,11 @@ import { ApiError } from "@/api/client";
 import type { StowageSettings } from "@/api/types";
 import { settingsApi } from "@/api/settings";
 import { useSettingsStore } from "../settings";
+import { withI18n } from "@/test/i18n";
+
+beforeEach(() => {
+    withI18n();
+});
 
 vi.mock("@/api/settings", () => ({
     settingsApi: {
@@ -84,8 +89,15 @@ describe("settings store", () => {
         const store = useSettingsStore();
         await store.load();
         store.draft!.retentionDays = 0;
-        const errors = [{ field: "retentionDays", message: "Хранение: от 1 до 3650 дней" }];
-        api.put.mockRejectedValue(new ApiError("Хранение: от 1 до 3650 дней", 400, errors));
+        const errors = [
+            {
+                field: "retentionDays",
+                code: "retentionRange",
+                args: {},
+                message: "Retention must be between 1 and 3650 days.",
+            },
+        ];
+        api.put.mockRejectedValue(new ApiError(400, "badRequest", errors[0], errors));
         expect(await store.save()).toBe(false);
         expect(store.errors).toEqual(errors);
         expect(store.draft!.retentionDays).toBe(0);
@@ -97,7 +109,7 @@ describe("settings store", () => {
         const store = useSettingsStore();
         await store.load();
         store.draft!.mode = "Automatic";
-        api.put.mockRejectedValue(new ApiError("conflict", 409, [], true));
+        api.put.mockRejectedValue(new ApiError(409, "conflict", null, [], true));
         expect(await store.save()).toBe(false);
         expect(store.conflict).toBe(true);
         expect(store.draft!.mode).toBe("Automatic");
@@ -113,7 +125,7 @@ describe("settings store", () => {
         api.get.mockResolvedValue(settings(1));
         const store = useSettingsStore();
         await store.load();
-        api.put.mockRejectedValue(new ApiError("Ошибка сервера (500)", 500));
+        api.put.mockRejectedValue(new ApiError(500, "server"));
         await expect(store.save()).rejects.toMatchObject({ status: 500 });
         expect(store.saving).toBe(false);
     });

@@ -3,6 +3,7 @@ using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Processing;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Core.Validation;
 
 namespace Stowage.Core.Facades {
@@ -12,8 +13,6 @@ namespace Stowage.Core.Facades {
         IJournalRepository journalRepository,
         PlacementCommandQueue commandQueue) {
         const int JournalLimit = 200;
-        const string UnavailableFormat = "Действие «{0}» недоступно для раздачи в статусе «{1}»";
-        const string CategoryNotFoundText = "Категория не найдена";
 
         public async Task<IReadOnlyList<PlacementSummaryDto>> GetListAsync(CancellationToken cancellationToken) {
             StowageSettings settings = await settingsRepository.GetAsync(cancellationToken);
@@ -61,15 +60,14 @@ namespace Stowage.Core.Facades {
                 throw new StowageValidationException([
                     new ValidationError(
                         "kind",
-                        string.Format(
-                            UnavailableFormat,
-                            PlacementTexts.CommandLabels[kind],
-                            PlacementTexts.StatusLabels[placement.Status]))
+                        new LocalizedText(TextCodes.ActionUnavailable)
+                            .With("action", PlacementTexts.Command(kind))
+                            .With("status", PlacementTexts.Status(placement.Status)))
                 ]);
             }
 
             if(kind == PlacementCommandKind.AssignCategory && settings.Categories.All(c => c.Id != categoryId)) {
-                throw new StowageValidationException([new ValidationError("categoryId", CategoryNotFoundText)]);
+                throw new StowageValidationException([new ValidationError("categoryId", new LocalizedText(TextCodes.CategoryNotFound))]);
             }
 
             commandQueue.Enqueue(new PlacementCommand(id, kind, categoryId));

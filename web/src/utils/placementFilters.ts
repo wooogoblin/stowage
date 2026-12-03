@@ -3,15 +3,15 @@ import type { PlacementStatus, ProcessingMode } from "@/api/types";
 export type PlacementFilterKey =
     "attention" | "review" | "approval" | "errors" | "working" | "done" | "other" | "all";
 
-export const placementFilters: { key: PlacementFilterKey; label: string }[] = [
-    { key: "attention", label: "Нужно внимание" },
-    { key: "review", label: "Нужен разбор" },
-    { key: "approval", label: "Ждут подтверждения" },
-    { key: "errors", label: "Ошибки" },
-    { key: "working", label: "В работе" },
-    { key: "done", label: "Разложено" },
-    { key: "other", label: "Пропущено и откаты" },
-    { key: "all", label: "Все" },
+export const placementFilters: PlacementFilterKey[] = [
+    "attention",
+    "review",
+    "approval",
+    "errors",
+    "working",
+    "done",
+    "other",
+    "all",
 ];
 
 const filterStatuses: Record<

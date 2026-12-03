@@ -68,7 +68,7 @@ test.describe("раздачи", () => {
         await expect(drawer.getByText("Файлов в плане нет")).toBeVisible();
         await drawer.getByRole("tab", { name: "История" }).click();
         await expect(
-            drawer.getByText("Ни одно правило не подошло, нужен ручной выбор категории")
+            drawer.locator(".q-tab-panel").getByText("Ни одно правило не подошло")
         ).toBeVisible();
         await expectNoHorizontalOverflow(page);
         await drawer.getByRole("button", { name: "Закрыть детали" }).click();

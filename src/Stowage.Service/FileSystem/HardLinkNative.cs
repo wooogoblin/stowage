@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
 using Stowage.Core.Execution;
+using Stowage.Core.Texts;
 
 namespace Stowage.Service.FileSystem {
     public static class HardLinkNative {
@@ -10,8 +11,6 @@ namespace Stowage.Service.FileSystem {
         const int WindowsFileExists = 80;
         const int WindowsAlreadyExists = 183;
         const int ReadOnlyFlag = 0;
-        const string CrossDeviceText =
-            "Источник и назначение на разных файловых системах. Выберите в категории «Копия» или смонтируйте их в одну ФС.";
 
         [DllImport("libc", EntryPoint = "link", SetLastError = true)]
         static extern int LinuxLink(string existingPath, string newPath);
@@ -65,11 +64,11 @@ namespace Stowage.Service.FileSystem {
 
         static void Throw(int error, bool crossDevice, bool exists, string path) {
             if(crossDevice) {
-                throw new PlacementException(CrossDeviceText);
+                throw new PlacementException(new LocalizedText(TextCodes.CrossDevice));
             }
 
             if(exists) {
-                throw new IOException($"Файл уже существует: {path}");
+                throw new IOException($"File already exists: {path}");
             }
 
             throw new IOException(new Win32Exception(error).Message);

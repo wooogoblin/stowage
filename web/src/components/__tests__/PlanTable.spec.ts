@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
+import type { LocalizedTextDto } from "@/api/types";
+import { withI18n } from "@/test/i18n";
 import PlanTable from "../PlanTable.vue";
 
-const warning = "Имя не подошло под разбор категории «Музыка»: 3 файла разложено как в раздаче.";
+const warning: LocalizedTextDto = {
+    code: "nameMismatch",
+    args: { category: "Музыка", count: "3" },
+    message:
+        'Names did not match the pattern of category "Музыка": 3 files placed as in the torrent.',
+};
 
-function mountTable(props: { warning?: string | null }) {
+function mountTable(props: { warning?: LocalizedTextDto | null }) {
     return mount(PlanTable, {
         props: {
             files: [
@@ -19,7 +26,7 @@ function mountTable(props: { warning?: string | null }) {
             skipped: [],
             ...props,
         },
-        global: { plugins: [Quasar] },
+        global: { plugins: [Quasar, withI18n()] },
     });
 }
 
@@ -28,7 +35,9 @@ describe("PlanTable", () => {
         const wrapper = mountTable({ warning });
 
         const banner = wrapper.get(".plan-warning");
-        expect(banner.text()).toBe(warning);
+        expect(banner.text()).toBe(
+            "Имя не подошло под разбор категории «Музыка»: 3 файла разложено как в раздаче."
+        );
         expect(banner.classes()).toContain("bg-warning");
         expect(wrapper.find(".q-table").exists()).toBe(true);
     });

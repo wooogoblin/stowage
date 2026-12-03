@@ -17,7 +17,7 @@
                     round
                     dense
                     icon="sym_o_add"
-                    :aria-label="`Добавить: ${label}`"
+                    :aria-label="t('chips.add', { label })"
                     @click="add"
                 />
             </template>
@@ -38,10 +38,12 @@
 
 <script setup lang="ts">
 import { ref } from "vue";
+import { useI18n } from "vue-i18n";
 
 defineProps<{ label: string; hint?: string; error?: string }>();
 
 const model = defineModel<string[]>({ required: true });
+const { t } = useI18n();
 const text = ref("");
 
 function add(): void {

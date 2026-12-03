@@ -11,13 +11,13 @@
         <q-card-section class="rule-row q-py-sm">
             <q-icon name="sym_o_drag_indicator" class="gt-xs rule-handle text-grey-6" />
             <div class="rule-text">
-                <div class="text-weight-medium">{{ rule.name || "Без названия" }}</div>
+                <div class="text-weight-medium">{{ rule.name || t("common.untitled") }}</div>
                 <div class="text-body2 rule-phrase">{{ phrase }}</div>
             </div>
             <div class="rule-controls">
                 <q-toggle
                     :model-value="rule.enabled"
-                    :label="rule.enabled ? 'Включено' : 'Выключено'"
+                    :label="rule.enabled ? t('ruleCard.enabled') : t('ruleCard.disabled')"
                     class="rule-toggle"
                     @update:model-value="$emit('toggle', $event)"
                 />
@@ -26,7 +26,7 @@
                     round
                     dense
                     icon="sym_o_arrow_upward"
-                    aria-label="Поднять правило"
+                    :aria-label="t('ruleCard.moveUp')"
                     :disable="isFirst"
                     @click="$emit('move', -1)"
                 />
@@ -35,18 +35,18 @@
                     round
                     dense
                     icon="sym_o_arrow_downward"
-                    aria-label="Опустить правило"
+                    :aria-label="t('ruleCard.moveDown')"
                     :disable="isLast"
                     @click="$emit('move', 1)"
                 />
-                <q-btn flat round dense icon="sym_o_more_vert" aria-label="Действия с правилом">
+                <q-btn flat round dense icon="sym_o_more_vert" :aria-label="t('ruleCard.actions')">
                     <q-menu>
                         <q-list dense style="min-width: 140px">
                             <q-item v-close-popup clickable @click="$emit('edit')">
-                                <q-item-section>Изменить</q-item-section>
+                                <q-item-section>{{ t("ruleCard.edit") }}</q-item-section>
                             </q-item>
                             <q-item v-close-popup clickable @click="$emit('remove')">
-                                <q-item-section>Удалить</q-item-section>
+                                <q-item-section>{{ t("common.delete") }}</q-item-section>
                             </q-item>
                         </q-list>
                     </q-menu>
@@ -61,6 +61,7 @@
 
 <script setup lang="ts">
 import { computed } from "vue";
+import { useI18n } from "vue-i18n";
 import type { Category, ClassificationRule } from "@/api/types";
 import { describeRule } from "@/utils/describeRule";
 
@@ -80,6 +81,8 @@ defineEmits<{
     dragstart: [];
     drop: [];
 }>();
+
+const { t } = useI18n();
 
 const phrase = computed(() => describeRule(props.rule, props.categories));
 </script>

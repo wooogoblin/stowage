@@ -1,7 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import type { Category, ClassificationRule } from "@/api/types";
 import { bluRayPattern, episodePattern } from "@/texts/knownPatterns";
 import { describeRule } from "../describeRule";
+import { withI18n } from "@/test/i18n";
+
+beforeEach(() => {
+    withI18n();
+});
 
 const categories = [
     { id: "c-series", name: "Сериалы" },

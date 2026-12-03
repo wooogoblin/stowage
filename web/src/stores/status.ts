@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { statusApi } from "@/api/status";
 import type { StatusDto } from "@/api/types";
+import { i18n } from "@/i18n";
 import { countForFilter } from "@/utils/placementFilters";
 import { notifyError, notifySuccess } from "@/utils/notify";
 
@@ -9,7 +10,7 @@ const pollIntervalMs = 15000;
 
 export const useStatusStore = defineStore("status", () => {
     const status = ref<StatusDto | null>(null);
-    const error = ref<string | null>(null);
+    const error = ref<unknown>(null);
     let timer: ReturnType<typeof setInterval> | null = null;
 
     const attentionCount = computed<number>(() =>
@@ -21,7 +22,7 @@ export const useStatusStore = defineStore("status", () => {
             status.value = await statusApi.get();
             error.value = null;
         } catch (e) {
-            error.value = e instanceof Error ? e.message : "Не удалось получить статус";
+            error.value = e;
         }
     }
 
@@ -53,7 +54,7 @@ export const useStatusStore = defineStore("status", () => {
     async function scanNow(): Promise<void> {
         try {
             await statusApi.scan();
-            notifySuccess("Поставлено в очередь: проверка раздач");
+            notifySuccess(i18n.global.t("command.scanNotice"));
             await refresh();
         } catch (e) {
             notifyError(e);
