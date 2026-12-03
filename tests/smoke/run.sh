@@ -85,6 +85,11 @@ stowage_healthy() {
     [ "$(docker inspect --format "{{.State.Health.Status}}" "$(dc ps -q stowage)")" = "healthy" ]
 }
 
+failed_login_logged() {
+    dc logs --no-color --no-log-prefix stowage | grep -Eq \
+        '^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}\+00:00 warn: Stowage\.Service\.Controllers\.AuthController\[0\] Failed login from [0-9.]+$'
+}
+
 api() {
     local method=$1
     local path=$2
@@ -156,6 +161,11 @@ index_status=$(curl -sS -o "$work/index.html" -w '%{http_code}' "$base_url/")
 [ "$index_status" = "200" ] || fail "GET /: HTTP $index_status"
 grep -q '<div id="app">' "$work/index.html" || fail "GET /: нет <div id=\"app\">: $(head -c 300 "$work/index.html")"
 say "GET / отдаёт интерфейс (200, <div id=\"app\">)"
+
+api POST /api/auth/login '{"password":"wrong-password"}'
+expect_status 401 "вход с неверным паролем"
+wait_until "строка о неудачном входе в журнале Stowage" failed_login_logged
+say "неудачный вход записан в журнал одной строкой с IPv4-адресом"
 
 login
 say "вход с паролем администратора"

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Moq;
 using Stowage.Core;
 using Stowage.Core.Placements;
@@ -52,6 +53,24 @@ namespace Stowage.Service.Tests.Api {
 
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
             Assert.That(response.Headers.Contains("Set-Cookie"), Is.False);
+        }
+
+        [Test]
+        public async Task Login_WrongPassword_LogsWarningWithClientIpv4_Test() {
+            await Login("wrong");
+
+            Assert.That(factory.AuthLog.Entries, Is.EqualTo(new[] {
+                (LogLevel.Warning, "Failed login from 203.0.113.7")
+            }));
+        }
+
+        [Test]
+        public async Task Login_CorrectPassword_LogsInformationWithClientIpv4_Test() {
+            await Login(StowageFactory.AdminPassword);
+
+            Assert.That(factory.AuthLog.Entries, Is.EqualTo(new[] {
+                (LogLevel.Information, "Successful login from 203.0.113.7")
+            }));
         }
 
         [Test]

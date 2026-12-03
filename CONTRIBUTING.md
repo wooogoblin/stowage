@@ -82,7 +82,7 @@ The smoke test needs Docker, `jq` and `curl`. It:
 | `publish` | Skipped for pull requests. Builds `linux/amd64` and `linux/arm64` and pushes to `ghcr.io/wooogoblin/stowage`: `main` → `edge` and `sha-<commit>`, a tag → semver tags and `latest` |
 | `release` | Tags only: a GitHub release with notes from `CHANGELOG.md` |
 
-Dependabot opens weekly pull requests for NuGet, npm, GitHub Actions and Docker base images.
+Dependabot opens weekly pull requests for NuGet, npm, GitHub Actions and Docker base images. For NuGet, npm and Docker it proposes only minor and patch versions. Major upgrades, such as a new .NET or Node release, are done by hand in their own pull request. The project stays on LTS releases (.NET 10, Node 22).
 
 ## Releasing
 
