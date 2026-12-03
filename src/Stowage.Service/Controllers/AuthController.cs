@@ -1,3 +1,4 @@
+using System.Net;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -11,7 +12,7 @@ namespace Stowage.Service.Controllers {
     [ApiController]
     [Route("api/auth")]
     [Authorize]
-    public class AuthController(PasswordVerifier passwordVerifier) : ControllerBase {
+    public class AuthController(PasswordVerifier passwordVerifier, ILogger<AuthController> logger) : ControllerBase {
         public const string LoginPolicy = "login";
         const string AdminName = "admin";
 
@@ -20,6 +21,7 @@ namespace Stowage.Service.Controllers {
         [EnableRateLimiting(LoginPolicy)]
         public async Task<IActionResult> LoginAsync([FromBody] LoginRequest request) {
             if(!passwordVerifier.Verify(request.Password)) {
+                logger.LogWarning("Failed login from {ClientIp}", ClientIp());
                 return Unauthorized();
             }
 
@@ -30,6 +32,7 @@ namespace Stowage.Service.Controllers {
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 principal,
                 new AuthenticationProperties { IsPersistent = true });
+            logger.LogInformation("Successful login from {ClientIp}", ClientIp());
             return NoContent();
         }
 
@@ -42,6 +45,15 @@ namespace Stowage.Service.Controllers {
         [HttpGet("me")]
         public IActionResult Me() {
             return NoContent();
+        }
+
+        string ClientIp() {
+            IPAddress? address = HttpContext.Connection.RemoteIpAddress;
+            if(address is null) {
+                return "unknown";
+            }
+
+            return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
         }
     }
 }

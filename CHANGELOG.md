@@ -4,6 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- Login attempts are logged with the client address (`Failed login from <ip>`), so fail2ban or CrowdSec can act on them.
+
+### Changed
+
+- Console log entries are written on one line with a UTC timestamp.
+- The README explains how to protect Stowage when it is reachable from outside: a VPN, or a reverse proxy with its own authentication or fail2ban.
+
 ## [0.1.0] - 2026-12-03
 
 First public release. It works end to end and has been tested on real Transmission 4.0 and 4.1, but has not seen much use yet.

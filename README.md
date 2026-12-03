@@ -91,7 +91,9 @@ A hardlink only works within one filesystem, and Docker treats two volumes as tw
 
 ## Remote access
 
-Stowage serves plain HTTP for the local network. To reach it from outside, put it behind a reverse proxy with HTTPS, for example Caddy:
+Stowage is meant for the local network: it serves plain HTTP and has a single admin password. The safest way to reach it from outside is a VPN to your home network (WireGuard, Tailscale, your router's VPN server). Don't forward the port directly.
+
+If it has to be on the internet, put it behind a reverse proxy with HTTPS, for example Caddy:
 
 ```
 stowage.example.com {
@@ -99,7 +101,15 @@ stowage.example.com {
 }
 ```
 
-Don't forward the port directly.
+Stowage allows 5 login attempts per minute from one address, which slows down guessing but does not stop it. Stop it at the proxy: add the proxy's own authentication, or ban addresses with fail2ban or CrowdSec on the proxy's access log (a failed login is `POST /api/auth/login` answered with `401`). Behind a proxy Stowage sees every request as coming from the proxy, so its own log is not the place to ban from.
+
+Stowage logs every login attempt on one line with the client address:
+
+```
+2026-12-03T18:20:11+00:00 warn: Stowage.Service.Controllers.AuthController[0] Failed login from 192.168.1.23
+```
+
+A fail2ban filter for this log is `failregex = Failed login from <HOST>$`. It is useful when clients connect to Stowage directly, for example over a VPN.
 
 ## Updating
 
