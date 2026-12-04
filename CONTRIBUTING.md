@@ -61,6 +61,7 @@ The smoke test needs Docker, `jq` and `curl`. It:
 
 - C# follows `.editorconfig`, and CI runs `dotnet format --verify-no-changes`.
 - Code has no comments and no `var`.
+- Code, tests, test data, logs and comments are in English. Russian lives only in `web/src/i18n/ru.ts`, `README.ru.md` and `docs/glossary.md`, and in the tests of the Russian locale.
 - Test methods are named `<Method>_<Scenario>_<Result>_Test`.
 - Warnings are errors in CI (`-warnaserror`).
 - The UI uses ESLint with Prettier: `npm run lint`.

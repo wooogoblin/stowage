@@ -121,12 +121,12 @@ namespace Stowage.Core.Tests.Facades {
 
         [Test]
         public async Task PreviewAsync_FileNameWithDraftRules_ClassifiesByDraft_Test() {
-            ClassificationRule rule = NameRule("Серии по номеру", @"S\d{2}E\d{2}", seriesId);
+            ClassificationRule rule = NameRule("Episodes by number", @"S\d{2}E\d{2}", seriesId);
             PreviewRequest request = new(null, EpisodeName, null, null, [rule]);
 
             PreviewResultDto result = await facade.PreviewAsync(request, CancellationToken.None);
 
-            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(seriesId, "Серии по номеру", new LocalizedText(TextCodes.RuleMatched, ("rule", "Серии по номеру")))));
+            Assert.That(result.Classification, Is.EqualTo(new ClassificationResult(seriesId, "Episodes by number", new LocalizedText(TextCodes.RuleMatched, ("rule", "Episodes by number")))));
             Assert.That(result.Plan!.Files.Single().Destination, Is.EqualTo("VIDEO/Series/Severance/Season 02/" + EpisodeName));
         }
 
@@ -147,7 +147,7 @@ namespace Stowage.Core.Tests.Facades {
             Guid draftId = new("c3d4e5f6-0718-4293-a4b5-c6d7e8f90a1b");
             Category draft = new(
                 draftId,
-                "Документалки",
+                "Documentaries",
                 "VIDEO/Docs",
                 CategoryLayout.Flatten,
                 "",
@@ -184,7 +184,7 @@ namespace Stowage.Core.Tests.Facades {
 
         [Test]
         public void PreviewAsync_InvalidDraftRules_ThrowsValidationErrors_Test() {
-            ClassificationRule broken = NameRule("Сломанное", "[", seriesId);
+            ClassificationRule broken = NameRule("Broken", "[", seriesId);
             PreviewRequest request = new(null, EpisodeName, null, null, [broken]);
 
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
@@ -300,7 +300,7 @@ namespace Stowage.Core.Tests.Facades {
                 .WithFile("Dune.Part.Two.2024.2160p.WEB-DL.mkv", 40 * TorrentBuilder.GiB, bytesCompleted: 20 * TorrentBuilder.GiB)
                 .Build();
             torrents.AddRange([Episode(), Documentary(), downloading]);
-            ClassificationRule draft = NameRule("Документалки в фильмы", "Documentary", moviesId);
+            ClassificationRule draft = NameRule("Documentaries to Movies", "Documentary", moviesId);
 
             IReadOnlyList<RulePreviewDto> previews = await facade.PreviewRulesAsync([draft], CancellationToken.None);
 
@@ -309,13 +309,13 @@ namespace Stowage.Core.Tests.Facades {
                 previews,
                 Is.EqualTo(new[] {
                     new RulePreviewDto(EpisodeName, seriesId, "TV episode by season number", null, null),
-                    new RulePreviewDto("Documentary.Collection", null, null, moviesId, "Документалки в фильмы")
+                    new RulePreviewDto("Documentary.Collection", null, null, moviesId, "Documentaries to Movies")
                 }));
         }
 
         [Test]
         public void PreviewRulesAsync_InvalidDraftRules_ThrowsValidationErrors_Test() {
-            ClassificationRule broken = NameRule("Сломанное", "[", seriesId);
+            ClassificationRule broken = NameRule("Broken", "[", seriesId);
 
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
                 () => facade.PreviewRulesAsync([broken], CancellationToken.None));

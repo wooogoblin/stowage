@@ -216,7 +216,7 @@ namespace Stowage.Core.Tests.Facades {
         [Test]
         public void ImportAsync_NotJson_ThrowsValidationExceptionWithoutField_Test() {
             StowageValidationException? exception = Assert.ThrowsAsync<StowageValidationException>(
-                () => facade.ImportAsync("это не настройки", CancellationToken.None));
+                () => facade.ImportAsync("these are not settings", CancellationToken.None));
 
             Assert.That(exception!.Errors, Has.Count.EqualTo(1));
             Assert.That(exception.Errors[0].Field, Is.EqualTo(""));

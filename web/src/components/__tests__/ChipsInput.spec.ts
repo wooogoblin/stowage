@@ -8,7 +8,7 @@ function mountInput(modelValue: string[]) {
     return mount(ChipsInput, {
         props: {
             modelValue,
-            label: "Расширения файлов",
+            label: "File extensions",
             "onUpdate:modelValue": () => {},
         },
         global: { plugins: [Quasar, withI18n()] },
@@ -18,7 +18,7 @@ function mountInput(modelValue: string[]) {
 describe("ChipsInput", () => {
     it("adds a trimmed value on Enter and clears the field", async () => {
         const wrapper = mountInput(["flac"]);
-        const input = wrapper.get('input[aria-label="Расширения файлов"]');
+        const input = wrapper.get('input[aria-label="File extensions"]');
         await input.setValue("  mp3 ");
         await input.trigger("keydown", { key: "Enter" });
         expect(wrapper.emitted("update:modelValue")).toEqual([[["flac", "mp3"]]]);
@@ -27,14 +27,14 @@ describe("ChipsInput", () => {
 
     it("adds a value with the plus button", async () => {
         const wrapper = mountInput([]);
-        await wrapper.get('input[aria-label="Расширения файлов"]').setValue("mkv");
-        await wrapper.get('[aria-label="Добавить: Расширения файлов"]').trigger("click");
+        await wrapper.get('input[aria-label="File extensions"]').setValue("mkv");
+        await wrapper.get('[aria-label="Add: File extensions"]').trigger("click");
         expect(wrapper.emitted("update:modelValue")).toEqual([[["mkv"]]]);
     });
 
-    it.each(["flac", "   "])("ignores «%s» as a duplicate or blank value", async value => {
+    it.each(["flac", "   "])('ignores "%s" as a duplicate or blank value', async value => {
         const wrapper = mountInput(["flac"]);
-        const input = wrapper.get('input[aria-label="Расширения файлов"]');
+        const input = wrapper.get('input[aria-label="File extensions"]');
         await input.setValue(value);
         await input.trigger("keydown", { key: "Enter" });
         expect(wrapper.emitted("update:modelValue")).toBeUndefined();

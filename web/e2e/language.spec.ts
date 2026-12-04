@@ -1,12 +1,16 @@
 import type { Page } from "@playwright/test";
 import {
     adminPassword,
+    detailsDrawer,
+    dialog,
     expect,
     expectNoHorizontalOverflow,
     expectReadable,
     isMobile,
+    journalEntries,
     localeStorageKey,
     placementRow,
+    placementRows,
     signIn,
     test,
 } from "./fixtures";
@@ -85,7 +89,7 @@ test.describe("language", () => {
     test("a backend text is shown in the chosen language", async ({ page }) => {
         await signIn(page);
         await page.goto("/placements");
-        const row = placementRow(page, "Сборник разного");
+        const row = placementRow(page, "Misc collection");
         await expect(row).toContainText("No rule matched");
 
         await chooseLanguage(page, "Русский");
@@ -93,6 +97,55 @@ test.describe("language", () => {
 
         await chooseLanguage(page, "English");
         await expect(row).toContainText("No rule matched");
+    });
+
+    test("the journal search finds an entry by Russian words of a nested text", async ({
+        page,
+    }) => {
+        await signIn(page);
+        await page.goto("/journal");
+        await chooseLanguage(page, "Русский");
+        await page.getByLabel("Поиск по тексту и раздаче").fill("уже занят");
+        await expect(journalEntries(page)).toHaveCount(1);
+        await expect(journalEntries(page).first()).toContainText(
+            "Раскладка остановлена: Путь уже занят: VIDEO/Movies/Dune Part Two"
+        );
+    });
+
+    test("every page fits the screen in Russian", async ({ page }) => {
+        await signIn(page);
+        await page.goto("/placements");
+        await chooseLanguage(page, "Русский");
+        await expect(page.locator("html")).toHaveAttribute("lang", "ru");
+        await expect(placementRows(page).first()).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await placementRow(page, "Black Sabbath - Heaven and Hell (1980) [FLAC]").click();
+        await expect(detailsDrawer(page).locator(".q-tab-panel .mono").first()).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.goto("/categories");
+        await expect(page.locator(".template-block")).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.goto("/rules");
+        await expect(page.locator(".rule-card").first()).toBeVisible();
+        await expect(page.locator(".q-page").getByText("Severance.S02.1080p.WEB-DL")).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.locator(".q-page button.bg-primary").filter({ visible: true }).click();
+        await expect(dialog(page).locator("input").first()).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.goto("/journal");
+        await expect(journalEntries(page)).toHaveCount(50);
+        await expectNoHorizontalOverflow(page);
+
+        await page.goto("/settings");
+        await expect(page.locator(".transmission-card")).toBeVisible();
+        await expect(page.getByText("VIDEO/Series", { exact: true })).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+        await expect(page.locator("html")).toHaveAttribute("lang", "ru");
     });
 
     test("the language menu is readable @visual", async ({ page }) => {

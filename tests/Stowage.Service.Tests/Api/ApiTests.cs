@@ -484,7 +484,7 @@ namespace Stowage.Service.Tests.Api {
 
             HttpResponseMessage response = await client.PostAsJsonAsync(
                 "/api/preview",
-                new { fileName = "Исполнитель – 1984 – Альбом", categoryId = music.Id, draftCategory = music },
+                new { fileName = "Artist – 1984 – Album", categoryId = music.Id, draftCategory = music },
                 StowageJson.Options);
 
             JsonElement plan = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("plan");
@@ -495,7 +495,7 @@ namespace Stowage.Service.Tests.Api {
                     """{"code":"nameMismatch","args":{"category":"Music","count":"1"},"message":"Names did not match the pattern of category \"Music\": 1 file(s) placed as in the torrent."}"""));
             Assert.That(
                 plan.GetProperty("files")[0].GetProperty("destination").GetString(),
-                Is.EqualTo("Music/Исполнитель – 1984 – Альбом"));
+                Is.EqualTo("Music/Artist – 1984 – Album"));
         }
 
         [Test]

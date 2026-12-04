@@ -7,9 +7,9 @@ import PlanTable from "../PlanTable.vue";
 
 const warning: LocalizedTextDto = {
     code: "nameMismatch",
-    args: { category: "Музыка", count: "3" },
+    args: { category: "Music", count: "3" },
     message:
-        'Names did not match the pattern of category "Музыка": 3 files placed as in the torrent.',
+        'Names did not match the pattern of category "Music": 3 file(s) placed as in the torrent.',
 };
 
 function mountTable(props: { warning?: LocalizedTextDto | null }) {
@@ -36,7 +36,7 @@ describe("PlanTable", () => {
 
         const banner = wrapper.get(".plan-warning");
         expect(banner.text()).toBe(
-            "Имя не подошло под разбор категории «Музыка»: 3 файла разложено как в раздаче."
+            'Names did not match the pattern of category "Music": 3 files placed as in the torrent.'
         );
         expect(banner.classes()).toContain("bg-warning");
         expect(wrapper.find(".q-table").exists()).toBe(true);

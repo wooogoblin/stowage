@@ -7,7 +7,7 @@ namespace Stowage.Core.Tests.Planning {
         [TestCase("VIDEO/Downloads/Severance.S02E03.1080p.WEB-DL.mkv")]
         [TestCase("a")]
         [TestCase("Music/AC-DC/Back in Black (1980)/01. Hells Bells.flac")]
-        [TestCase("Шоу/Сезон 1/Серия 01.mkv")]
+        [TestCase("Café/Saison 1/Épisode 01.mkv")]
         public void Validate_CorrectPath_ReturnsNull_Test(string path) {
             Assert.That(LibraryPathValidator.Validate(path), Is.Null);
         }
