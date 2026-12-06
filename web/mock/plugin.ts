@@ -29,6 +29,7 @@ import {
     createJournal,
     createPlacements,
     createSettings,
+    programsId,
     type MockFile,
     type MockPlacement,
 } from "./data";
@@ -508,7 +509,7 @@ function diagnosticsDto(): DiagnosticsDto {
             exists: true,
         },
         categories: settingsState.value.categories.map(category => {
-            const broken = category.name === "Программы";
+            const broken = category.id === programsId;
             return {
                 categoryId: category.id,
                 destination: category.destination,

@@ -221,8 +221,8 @@ namespace Stowage.Core.Tests.Settings {
                 PathTemplateRenderer.Render(music, "Metallica - Ride the Lightning (1984) [FLAC]", "x.flac"),
                 Is.EqualTo(new TemplateRenderResult("Metallica/1984 - Ride the Lightning", null)));
             Assert.That(
-                PathTemplateRenderer.Render(books, "Стивен Кинг - Оно.fb2", "Стивен Кинг - Оно.fb2"),
-                Is.EqualTo(new TemplateRenderResult("Стивен Кинг", null)));
+                PathTemplateRenderer.Render(books, "Stephen King - It.fb2", "Stephen King - It.fb2"),
+                Is.EqualTo(new TemplateRenderResult("Stephen King", null)));
         }
 
         [Test]

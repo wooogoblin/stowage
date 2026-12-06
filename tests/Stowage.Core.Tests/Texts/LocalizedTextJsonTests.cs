@@ -37,11 +37,11 @@ namespace Stowage.Core.Tests.Texts {
             Assert.That(LocalizedTextJson.Parse(LocalizedTextJson.Serialize(text)), Is.EqualTo(text));
         }
 
-        [TestCase("Найдена раздача")]
-        [TestCase("Раскладка остановлена: Путь уже занят: VIDEO/Movies/Dune.mkv")]
-        [TestCase("{season} нет значения")]
+        [TestCase("Torrent found")]
+        [TestCase("Placing stopped: Path is already taken: VIDEO/Movies/Dune.mkv")]
+        [TestCase("{season} has no value")]
         [TestCase("{\"code\":\"applyDone\"}")]
-        [TestCase("{\"text\":\"Найдена раздача\"}")]
+        [TestCase("{\"text\":\"Torrent found\"}")]
         [TestCase("")]
         public void Parse_StringFromVersion010_ReturnsPlainText_Test(string stored) {
             Assert.That(LocalizedTextJson.Parse(stored), Is.EqualTo(new LocalizedText(TextCodes.Text, ("text", stored))));

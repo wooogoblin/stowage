@@ -77,18 +77,18 @@ namespace Stowage.Service.Tests.Cli {
                 "Music",
                 [
                     new PlannedFile(
-                        "Downloads/Исполнитель – 1984 – Альбом/01.flac",
-                        "Music/Исполнитель – 1984 – Альбом/01.flac",
+                        "Downloads/Artist – 1984 – Album/01.flac",
+                        "Music/Artist – 1984 – Album/01.flac",
                         FileAction.Hardlink,
                         31457280)
                 ],
-                [new SkippedFile("Исполнитель – 1984 – Альбом/cover.jpg", SkipReason.Extra, null)],
+                [new SkippedFile("Artist – 1984 – Album/cover.jpg", SkipReason.Extra, null)],
                 false,
                 null,
                 new LocalizedText(TextCodes.NameMismatch, ("category", "Music"), ("count", "1")));
             List<TorrentPlanDto> plans = [
                 new TorrentPlanDto(
-                    "Исполнитель – 1984 – Альбом",
+                    "Artist – 1984 – Album",
                     "Music",
                     new PreviewResultDto(
                         new ClassificationResult(SeriesId, "Music", new LocalizedText(TextCodes.RuleMatched, ("rule", "Music"))),
@@ -99,9 +99,9 @@ namespace Stowage.Service.Tests.Cli {
             PlanCommand.Print(plans, writer);
 
             Assert.That(writer.ToString().Split('\n'), Is.EqualTo(new[] {
-                "Исполнитель – 1984 – Альбом → Music (Rule \"Music\")",
-                "  Downloads/Исполнитель – 1984 – Альбом/01.flac → Music/Исполнитель – 1984 – Альбом/01.flac",
-                "  skipped Исполнитель – 1984 – Альбом/cover.jpg (Extra)",
+                "Artist – 1984 – Album → Music (Rule \"Music\")",
+                "  Downloads/Artist – 1984 – Album/01.flac → Music/Artist – 1984 – Album/01.flac",
+                "  skipped Artist – 1984 – Album/cover.jpg (Extra)",
                 "  warning: Names did not match the pattern of category \"Music\": 1 file(s) placed as in the torrent.",
                 ""
             }));

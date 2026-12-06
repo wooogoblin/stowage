@@ -74,7 +74,7 @@ namespace Stowage.Core.Tests.Classification {
         public void Classify_TrackerDomain_MatchesEqualOrSubdomain_Test(string host, string domain, bool expected) {
             TorrentDto torrent = Episode().WithTrackers("other.net", host).Build();
 
-            ClassificationResult result = classifier.Classify(torrent, [Rule("Трекер", SeriesId, trackerDomain: domain)]);
+            ClassificationResult result = classifier.Classify(torrent, [Rule("Tracker", SeriesId, trackerDomain: domain)]);
 
             Assert.That(result.CategoryId, Is.EqualTo(expected ? SeriesId : null));
         }
@@ -106,16 +106,16 @@ namespace Stowage.Core.Tests.Classification {
 
         [Test]
         public void Classify_RuleWithoutConditions_MatchesAnyTorrent_Test() {
-            ClassificationResult result = classifier.Classify(Episode().Build(), [Rule("Всё подряд", MoviesId)]);
+            ClassificationResult result = classifier.Classify(Episode().Build(), [Rule("Catch-all", MoviesId)]);
 
-            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Всё подряд", new LocalizedText(TextCodes.RuleMatched, ("rule", "Всё подряд")))));
+            Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Catch-all", new LocalizedText(TextCodes.RuleMatched, ("rule", "Catch-all")))));
         }
 
         [Test]
         public void Classify_NamePatternMatchesTorrentName_ReturnsRule_Test() {
             ClassificationResult result = classifier.Classify(
                 Episode().Build(),
-                [Rule("Сезон", SeriesId, namePattern: @"s\d{2}e\d{2}")]);
+                [Rule("Season", SeriesId, namePattern: @"s\d{2}e\d{2}")]);
 
             Assert.That(result.CategoryId, Is.EqualTo(SeriesId));
         }
@@ -145,7 +145,7 @@ namespace Stowage.Core.Tests.Classification {
 
         [Test]
         public void Classify_NamePatternIsCaseInsensitive_ReturnsRule_Test() {
-            ClassificationResult result = classifier.Classify(Episode().Build(), [Rule("Сезон", SeriesId, namePattern: "SEVERANCE")]);
+            ClassificationResult result = classifier.Classify(Episode().Build(), [Rule("Season", SeriesId, namePattern: "SEVERANCE")]);
 
             Assert.That(result.CategoryId, Is.EqualTo(SeriesId));
         }
@@ -159,7 +159,7 @@ namespace Stowage.Core.Tests.Classification {
 
             ClassificationResult result = classifier.Classify(
                 torrent,
-                [Rule("Катастрофа", SeriesId, namePattern: "(a+)+$"), Rule("Label movies", MoviesId, labels: ["movies"])]);
+                [Rule("Catastrophic backtracking", SeriesId, namePattern: "(a+)+$"), Rule("Label movies", MoviesId, labels: ["movies"])]);
 
             Assert.That(result, Is.EqualTo(new ClassificationResult(MoviesId, "Label movies", new LocalizedText(TextCodes.RuleMatched, ("rule", "Label movies")))));
         }
@@ -175,7 +175,7 @@ namespace Stowage.Core.Tests.Classification {
 
             ClassificationResult result = classifier.Classify(
                 torrent,
-                [Rule("Видео", MoviesId, extensions: ["mkv", "mp4"], share: 80)]);
+                [Rule("Video", MoviesId, extensions: ["mkv", "mp4"], share: 80)]);
 
             Assert.That(result.CategoryId, Is.EqualTo(expected ? MoviesId : null));
         }
@@ -189,7 +189,7 @@ namespace Stowage.Core.Tests.Classification {
 
             ClassificationResult result = classifier.Classify(
                 torrent,
-                [Rule("Видео", MoviesId, extensions: ["mkv"], share: 80)]);
+                [Rule("Video", MoviesId, extensions: ["mkv"], share: 80)]);
 
             Assert.That(result.CategoryId, Is.EqualTo(MoviesId));
         }
@@ -198,7 +198,7 @@ namespace Stowage.Core.Tests.Classification {
         public void Classify_ExtensionComparison_IgnoresCase_Test() {
             TorrentDto torrent = TorrentBuilder.Create("Pack").WithFile("Pack/VIDEO.MKV", TorrentBuilder.GiB).Build();
 
-            ClassificationResult result = classifier.Classify(torrent, [Rule("Видео", MoviesId, extensions: ["mkv"], share: 80)]);
+            ClassificationResult result = classifier.Classify(torrent, [Rule("Video", MoviesId, extensions: ["mkv"], share: 80)]);
 
             Assert.That(result.CategoryId, Is.EqualTo(MoviesId));
         }
@@ -212,7 +212,7 @@ namespace Stowage.Core.Tests.Classification {
 
             ClassificationResult result = classifier.Classify(
                 torrent,
-                [Rule("Один файл", MoviesId, extensions: ["mkv"], share: 80, maxMatchingFiles: 1)]);
+                [Rule("Single file", MoviesId, extensions: ["mkv"], share: 80, maxMatchingFiles: 1)]);
 
             Assert.That(result.CategoryId, Is.EqualTo(MoviesId));
         }
@@ -226,7 +226,7 @@ namespace Stowage.Core.Tests.Classification {
 
             ClassificationResult result = classifier.Classify(
                 torrent,
-                [Rule("Один файл", MoviesId, extensions: ["mkv"], share: 80, maxMatchingFiles: 1)]);
+                [Rule("Single file", MoviesId, extensions: ["mkv"], share: 80, maxMatchingFiles: 1)]);
 
             Assert.That(result.CategoryId, Is.Null);
         }
@@ -238,7 +238,7 @@ namespace Stowage.Core.Tests.Classification {
             ClassificationResult result = classifier.Classify(
                 torrent,
                 [
-                    Rule("Серии из книг", SeriesId, labels: ["series"], extensions: ["pdf"], share: 80),
+                    Rule("Series from books", SeriesId, labels: ["series"], extensions: ["pdf"], share: 80),
                     Rule("Label series", MoviesId, labels: ["series"])
                 ]);
 

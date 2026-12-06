@@ -46,7 +46,7 @@ function mountCard(password: string | null) {
 function button(wrapper: ReturnType<typeof mount>, label: string) {
     const found = wrapper.findAll("button").find(item => item.text().includes(label));
     if (!found) {
-        throw new Error(`Кнопка «${label}» не найдена`);
+        throw new Error(`Button "${label}" not found`);
     }
     return found;
 }
@@ -59,9 +59,9 @@ describe("TransmissionSettingsCard", () => {
 
     it("keeps the saved password as null while the field stays empty", async () => {
         const { store, wrapper } = mountCard(null);
-        const input = wrapper.get('input[aria-label="Пароль"]');
+        const input = wrapper.get('input[aria-label="Password"]');
         expect((input.element as HTMLInputElement).value).toBe("");
-        expect(wrapper.text()).toContain("Пароль сохранён. Оставьте пустым, чтобы не менять");
+        expect(wrapper.text()).toContain("Password saved. Leave empty to keep it");
         await input.setValue("n3w-secret");
         await input.setValue("");
         expect(store.draft!.transmission.password).toBeNull();
@@ -69,24 +69,24 @@ describe("TransmissionSettingsCard", () => {
 
     it("puts a typed password into the draft", async () => {
         const { store, wrapper } = mountCard(null);
-        await wrapper.get('input[aria-label="Пароль"]').setValue("n3w-secret");
+        await wrapper.get('input[aria-label="Password"]').setValue("n3w-secret");
         expect(store.draft!.transmission.password).toBe("n3w-secret");
     });
 
     it("keeps an empty string when no password was saved", async () => {
         const { store, wrapper } = mountCard("");
-        const input = wrapper.get('input[aria-label="Пароль"]');
+        const input = wrapper.get('input[aria-label="Password"]');
         await input.setValue("n3w-secret");
         await input.setValue("");
         expect(store.draft!.transmission.password).toBe("");
-        expect(wrapper.text()).not.toContain("Удалить пароль");
+        expect(wrapper.text()).not.toContain("Delete password");
     });
 
     it("removes the saved password with an empty string", async () => {
         const { store, wrapper } = mountCard(null);
-        await button(wrapper, "Удалить пароль").trigger("click");
+        await button(wrapper, "Delete password").trigger("click");
         expect(store.draft!.transmission.password).toBe("");
-        expect(wrapper.text()).toContain("Пароль будет удалён при сохранении");
+        expect(wrapper.text()).toContain("The password will be deleted when you save");
     });
 
     it("checks the draft connection and shows the version", async () => {
@@ -100,14 +100,14 @@ describe("TransmissionSettingsCard", () => {
         });
         const { store, wrapper } = mountCard(null);
         store.draft!.transmission.url = "192.168.1.50:9091";
-        await button(wrapper, "Проверить подключение").trigger("click");
+        await button(wrapper, "Test connection").trigger("click");
         await flushPromises();
         expect(api.testTransmission).toHaveBeenCalledWith({
             url: "192.168.1.50:9091",
             user: "media",
             password: null,
         });
-        expect(wrapper.get("[role=status]").text()).toBe("Подключено, Transmission 4.1.4");
+        expect(wrapper.get("[role=status]").text()).toBe("Connected, Transmission 4.1.4");
         expect(store.isDirty).toBe(true);
     });
 
@@ -121,16 +121,16 @@ describe("TransmissionSettingsCard", () => {
             },
         });
         const { wrapper } = mountCard(null);
-        await button(wrapper, "Проверить подключение").trigger("click");
+        await button(wrapper, "Test connection").trigger("click");
         await flushPromises();
         expect(wrapper.get("[role=status]").text()).toBe(
-            "Transmission вернул HTTP 401. Проверьте логин и пароль RPC."
+            "Transmission returned HTTP 401. Check the RPC user name and password."
         );
     });
 
     it("shows a validation error at the address field", async () => {
         const message =
-            "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #.";
+            "Transmission URL must look like http://192.168.1.10:9091/transmission/rpc: http or https, a host name or IP, no ? or #.";
         const error = {
             field: "transmission.url",
             code: "transmissionUrlInvalid",
@@ -139,7 +139,7 @@ describe("TransmissionSettingsCard", () => {
         };
         api.testTransmission.mockRejectedValue(new ApiError(400, "badRequest", error, [error]));
         const { wrapper } = mountCard(null);
-        await button(wrapper, "Проверить подключение").trigger("click");
+        await button(wrapper, "Test connection").trigger("click");
         await flushPromises();
         expect(wrapper.find("[role=status]").exists()).toBe(false);
         expect(wrapper.text()).toContain(message);

@@ -9,7 +9,7 @@ import { withI18n } from "@/test/i18n";
 function createCategory(overrides: Partial<Category> = {}): Category {
     return reactive<Category>({
         id: "61a81e40-c541-46ae-b3e2-7e299860aca7",
-        name: "Музыка",
+        name: "Music",
         destination: "Music",
         layout: "Template",
         template: "{name}",
@@ -37,7 +37,7 @@ function mountEditor(category: Category, errors: ValidationError[] = []) {
 function button(wrapper: ReturnType<typeof mountEditor>, label: string) {
     const found = wrapper.findAll("button").find(item => item.text() === label);
     if (!found) {
-        throw new Error(`Кнопка «${label}» не найдена`);
+        throw new Error(`Button "${label}" not found`);
     }
     return found;
 }
@@ -51,7 +51,7 @@ describe("CategoryEditor template block", () => {
         const category = createCategory();
         const wrapper = mountEditor(category);
 
-        await button(wrapper, "Музыка").trigger("click");
+        await button(wrapper, "Music").trigger("click");
 
         expect({
             template: category.template,
@@ -77,7 +77,7 @@ describe("CategoryEditor template block", () => {
         });
         const wrapper = mountEditor(category);
 
-        await button(wrapper, "Сериал").trigger("click");
+        await button(wrapper, "TV show").trigger("click");
 
         expect(category.template).toBe("{title}/Season {season:00}");
         expect(category.namePattern).toBe("");
@@ -92,9 +92,9 @@ describe("CategoryEditor template block", () => {
         const labels = wrapper
             .findAll("button")
             .map(item => item.text())
-            .filter(text => ["Сериал", "Фильм", "Музыка", "Книга"].includes(text));
+            .filter(text => ["TV show", "Movie", "Music", "Book"].includes(text));
 
-        expect(labels).toEqual(["Сериал", "Фильм", "Музыка", "Книга"]);
+        expect(labels).toEqual(["TV show", "Movie", "Music", "Book"]);
     });
 
     it("shows built-in token chips only when the name pattern has no groups", () => {
@@ -107,7 +107,7 @@ describe("CategoryEditor template block", () => {
         const category = createCategory();
         const wrapper = mountEditor(category);
 
-        await button(wrapper, "Музыка").trigger("click");
+        await button(wrapper, "Music").trigger("click");
 
         expect(chipTexts(wrapper)).toEqual([
             "{name}",
@@ -123,7 +123,7 @@ describe("CategoryEditor template block", () => {
         const category = createCategory();
         const wrapper = mountEditor(category);
 
-        await button(wrapper, "Фильм").trigger("click");
+        await button(wrapper, "Movie").trigger("click");
 
         expect(chipTexts(wrapper)).toEqual(["{name}", "{season}", "{title}", "{year}"]);
     });
@@ -138,7 +138,7 @@ describe("CategoryEditor template block", () => {
         const category = createCategory({ namePattern: "(?<artist>.+)", template: "" });
         const wrapper = mountEditor(category);
 
-        await wrapper.get('[aria-label="Вставить {artist}"]').trigger("click");
+        await wrapper.get('[aria-label="Insert {artist}"]').trigger("click");
 
         expect(category.template).toBe("{artist}");
     });
@@ -148,12 +148,12 @@ describe("CategoryEditor template block", () => {
             {
                 field: "namePattern",
                 code: "patternNotCompiled",
-                args: { error: "ошибка" },
-                message: "Regular expression does not compile: ошибка",
+                args: { error: "Not enough )'s." },
+                message: "Regular expression does not compile: Not enough )'s.",
             },
         ]);
 
-        expect(wrapper.text()).toContain("Регулярное выражение не компилируется: ошибка");
+        expect(wrapper.text()).toContain("Regular expression does not compile: Not enough )'s.");
     });
 
     it("hides the template block for other layouts", () => {

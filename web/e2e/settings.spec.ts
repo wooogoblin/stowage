@@ -17,81 +17,79 @@ function checkResult(page: Page) {
     return page.locator(".transmission-card").getByRole("status");
 }
 
-test.describe("настройки", () => {
+test.describe("settings", () => {
     test.beforeEach(async ({ page }) => {
         await signIn(page);
         await page.goto("/settings");
-        await expect(page.getByText("Режим", { exact: true })).toBeVisible();
+        await expect(page.getByText("Mode", { exact: true })).toBeVisible();
     });
 
-    test("смена режима убирает плашку пробного режима", async ({ page }) => {
-        await expect(page.getByText("Пробный режим: Stowage только строит планы")).toBeVisible();
-        await page.getByRole("radio", { name: /С подтверждением/ }).click();
-        await saveBar(page).getByRole("button", { name: "Сохранить" }).click();
-        await expect(page.getByText("Настройки сохранены")).toBeVisible();
-        await expect(page.getByText("Пробный режим: Stowage только строит планы")).toBeHidden();
+    test("a mode change removes the dry run banner", async ({ page }) => {
+        await expect(page.getByText("Dry run: Stowage only builds plans")).toBeVisible();
+        await page.getByRole("radio", { name: /Approval/ }).click();
+        await saveBar(page).getByRole("button", { name: "Save" }).click();
+        await expect(page.getByText("Settings saved")).toBeVisible();
+        await expect(page.getByText("Dry run: Stowage only builds plans")).toBeHidden();
     });
 
-    test("ошибка интервала опроса показывается у поля", async ({ page }) => {
-        await field(page, "Интервал опроса, секунд").fill("5");
-        await saveBar(page).getByRole("button", { name: "Сохранить" }).click();
+    test("a poll interval error is shown at the field", async ({ page }) => {
+        await field(page, "Poll interval, seconds").fill("5");
+        await saveBar(page).getByRole("button", { name: "Save" }).click();
         await expect(
-            page.getByText("Интервал опроса должен быть от 10 до 3600 секунд.")
+            page.getByText("Poll interval must be between 10 and 3600 seconds.")
         ).toBeVisible();
-        await saveBar(page).getByRole("button", { name: "Отменить" }).click();
-        await expect(field(page, "Интервал опроса, секунд")).toHaveValue("60");
+        await saveBar(page).getByRole("button", { name: "Discard" }).click();
+        await expect(field(page, "Poll interval, seconds")).toHaveValue("60");
         await expect(
-            page.getByText("Интервал опроса должен быть от 10 до 3600 секунд.")
+            page.getByText("Poll interval must be between 10 and 3600 seconds.")
         ).toBeHidden();
     });
 
-    test("очистка «После порога» показывает пороги со значениями по умолчанию", async ({
-        page,
-    }) => {
-        await page.getByRole("radio", { name: "После порога" }).click();
-        await expect(field(page, "Дней раздачи")).toHaveValue("14");
-        await expect(field(page, "Ратио")).toHaveValue("1");
+    test("the After a threshold cleanup shows default thresholds", async ({ page }) => {
+        await page.getByRole("radio", { name: "After a threshold" }).click();
+        await expect(field(page, "Seeding days")).toHaveValue("14");
+        await expect(field(page, "Ratio")).toHaveValue("1");
     });
 
-    test("диагностика показывает проблему хардлинка", async ({ page }) => {
+    test("diagnostics show a hardlink problem", async ({ page }) => {
         await expect(
             page.getByText(
-                "Источник и назначение на разных файловых системах. Выберите в категории «Копия» или смонтируйте их в одну ФС."
+                "Source and destination are on different file systems. Choose Copy in the category or mount them as one file system."
             )
         ).toBeVisible();
-        await page.getByRole("button", { name: "Проверить снова" }).click();
-        await expect(page.getByText("Подключено, Transmission 4.1.0 (mock)")).toBeVisible();
+        await page.getByRole("button", { name: "Check again" }).click();
+        await expect(page.getByText("Connected, Transmission 4.1.0 (mock)")).toBeVisible();
     });
 
-    test("файл не в JSON не загружается", async ({ page }, testInfo) => {
+    test("a file that is not JSON is not loaded", async ({ page }, testInfo) => {
         const path = testInfo.outputPath("broken.json");
-        await writeFile(path, "это не json");
-        await page.getByLabel("Файл настроек").setInputFiles(path);
+        await writeFile(path, "this is not json");
+        await page.getByLabel("Settings file").setInputFiles(path);
         await expect(
-            page.getByText("Файл не похож на настройки Stowage: это не JSON")
+            page.getByText("The file does not look like Stowage settings: it is not JSON")
         ).toBeVisible();
     });
 
-    test("JSON без категорий отклоняется сервером", async ({ page }, testInfo) => {
+    test("the server rejects JSON without categories", async ({ page }, testInfo) => {
         const path = testInfo.outputPath("empty.json");
         await writeFile(path, JSON.stringify({ mode: "DryRun" }));
-        await page.getByLabel("Файл настроек").setInputFiles(path);
-        await expect(page.getByText("Файл не является настройками Stowage:")).toBeVisible();
+        await page.getByLabel("Settings file").setInputFiles(path);
+        await expect(page.getByText("The file is not a Stowage settings file:")).toBeVisible();
     });
 
-    test("резервная копия скачивается и загружается обратно", async ({ page }, testInfo) => {
+    test("a backup downloads and loads back", async ({ page }, testInfo) => {
         const downloading = page.waitForEvent("download");
-        await page.getByRole("link", { name: "Скачать" }).click();
+        await page.getByRole("link", { name: "Download", exact: true }).click();
         const download = await downloading;
         expect(download.suggestedFilename()).toBe("stowage-settings.json");
         const path = testInfo.outputPath("stowage-settings.json");
         await download.saveAs(path);
-        await page.getByLabel("Файл настроек").setInputFiles(path);
-        await expect(page.getByText("Настройки загружены из файла")).toBeVisible();
+        await page.getByLabel("Settings file").setInputFiles(path);
+        await expect(page.getByText("Settings loaded from the file")).toBeVisible();
     });
 });
 
-test.describe("подключение к Transmission", () => {
+test.describe("Transmission connection", () => {
     test.beforeEach(async ({ page }) => {
         await signIn(page);
         await page.goto("/settings");
@@ -100,80 +98,78 @@ test.describe("подключение к Transmission", () => {
         ).toBeVisible();
     });
 
-    test("адрес без схемы и пути сохраняется нормализованным", async ({ page }) => {
-        await field(page, "Адрес").fill("192.168.1.47:9091");
-        await saveBar(page).getByRole("button", { name: "Сохранить" }).click();
-        await expect(page.getByText("Настройки сохранены")).toBeVisible();
-        await expect(field(page, "Адрес")).toHaveValue("http://192.168.1.47:9091/transmission/rpc");
+    test("an address without a scheme and a path is saved normalized", async ({ page }) => {
+        await field(page, "URL").fill("192.168.1.47:9091");
+        await saveBar(page).getByRole("button", { name: "Save" }).click();
+        await expect(page.getByText("Settings saved")).toBeVisible();
+        await expect(field(page, "URL")).toHaveValue("http://192.168.1.47:9091/transmission/rpc");
     });
 
-    test("проверка с неверным паролем показывает ошибку 401", async ({ page }) => {
-        await field(page, "Логин").fill("media");
-        await field(page, "Пароль").fill("wrong");
-        await page.getByRole("button", { name: "Проверить подключение" }).click();
+    test("a check with a wrong password shows error 401", async ({ page }) => {
+        await field(page, "User name").fill("media");
+        await field(page, "Password").fill("wrong");
+        await page.getByRole("button", { name: "Test connection" }).click();
         await expect(checkResult(page)).toHaveText(
-            "Transmission вернул HTTP 401. Проверьте логин и пароль RPC."
+            "Transmission returned HTTP 401. Check the RPC user name and password."
         );
         await expect(saveBar(page)).toBeVisible();
     });
 
-    test("проверка недоступного адреса показывает «Transmission недоступен»", async ({ page }) => {
-        await field(page, "Адрес").fill("http://unreachable:9091");
-        await page.getByRole("button", { name: "Проверить подключение" }).click();
-        await expect(checkResult(page)).toContainText("Transmission недоступен");
+    test("a check of an unreachable address reports that Transmission is unavailable", async ({
+        page,
+    }) => {
+        await field(page, "URL").fill("http://unreachable:9091");
+        await page.getByRole("button", { name: "Test connection" }).click();
+        await expect(checkResult(page)).toContainText("Transmission is unavailable");
     });
 
-    test("успешная проверка показывает версию", async ({ page }) => {
-        await page.getByRole("button", { name: "Проверить подключение" }).click();
-        await expect(checkResult(page)).toHaveText("Подключено, Transmission 4.1.4");
+    test("a successful check shows the version", async ({ page }) => {
+        await page.getByRole("button", { name: "Test connection" }).click();
+        await expect(checkResult(page)).toHaveText("Connected, Transmission 4.1.4");
     });
 
-    test("неверный адрес при проверке показывается у поля", async ({ page }) => {
-        await field(page, "Адрес").fill("ftp://nas.local");
-        await page.getByRole("button", { name: "Проверить подключение" }).click();
+    test("an invalid address is reported at the field during a check", async ({ page }) => {
+        await field(page, "URL").fill("ftp://nas.local");
+        await page.getByRole("button", { name: "Test connection" }).click();
         await expect(
             page.getByText(
-                "Адрес Transmission должен быть вида http://192.168.1.10:9091/transmission/rpc: схема http или https, имя или IP сервера, без ? и #."
+                "Transmission URL must look like http://192.168.1.10:9091/transmission/rpc: http or https, a host name or IP, no ? or #."
             )
         ).toBeVisible();
     });
 
-    test("пароль после сохранения и перезагрузки не виден", async ({ page }) => {
-        await field(page, "Логин").fill("media");
-        await field(page, "Пароль").fill("s3cret-rpc");
-        await saveBar(page).getByRole("button", { name: "Сохранить" }).click();
-        await expect(page.getByText("Настройки сохранены")).toBeVisible();
+    test("the password is not shown after saving and reloading", async ({ page }) => {
+        await field(page, "User name").fill("media");
+        await field(page, "Password").fill("s3cret-rpc");
+        await saveBar(page).getByRole("button", { name: "Save" }).click();
+        await expect(page.getByText("Settings saved")).toBeVisible();
         await page.reload();
-        await expect(field(page, "Пароль")).toHaveValue("");
-        await expect(
-            page.getByText("Пароль сохранён. Оставьте пустым, чтобы не менять")
-        ).toBeVisible();
+        await expect(field(page, "Password")).toHaveValue("");
+        await expect(page.getByText("Password saved. Leave empty to keep it")).toBeVisible();
         const settings = await (await page.request.get("/api/settings")).text();
         expect(settings).not.toContain("s3cret-rpc");
-        await field(page, "Логин").fill("media2");
-        await saveBar(page).getByRole("button", { name: "Сохранить" }).click();
-        await expect(page.getByText("Настройки сохранены")).toBeVisible();
+        await field(page, "User name").fill("media2");
+        await saveBar(page).getByRole("button", { name: "Save" }).click();
+        await expect(page.getByText("Settings saved")).toBeVisible();
         await page.reload();
-        await expect(field(page, "Логин")).toHaveValue("media2");
-        await expect(
-            page.getByText("Пароль сохранён. Оставьте пустым, чтобы не менять")
-        ).toBeVisible();
+        await expect(field(page, "User name")).toHaveValue("media2");
+        await expect(page.getByText("Password saved. Leave empty to keep it")).toBeVisible();
     });
 
-    test("карточка без горизонтальной прокрутки, результаты проверки читаемы @visual", async ({
+    test("the card has no horizontal scrolling and check results are readable @visual", async ({
         page,
     }, testInfo) => {
         const card = page.locator(".transmission-card");
-        await page.getByRole("button", { name: "Проверить подключение" }).click();
-        await expect(checkResult(page)).toHaveText("Подключено, Transmission 4.1.4");
+        await page.getByRole("button", { name: "Test connection" }).click();
+        await expect(checkResult(page)).toHaveText("Connected, Transmission 4.1.4");
         await expectReadable(checkResult(page));
         await expectNoHorizontalOverflow(page);
         await card.screenshot({
             path: `test-results/transmission-card-ok-${testInfo.project.name}.png`,
         });
-        await field(page, "Адрес").fill("http://unreachable:9091");
-        await page.getByRole("button", { name: "Проверить подключение" }).click();
-        await expect(checkResult(page)).toContainText("Transmission недоступен");
+        await field(page, "URL").fill("http://unreachable:9091");
+        await page.getByRole("button", { name: "Test connection" }).click();
+        await expect(checkResult(page)).toContainText("Transmission is unavailable");
         await expectReadable(checkResult(page));
         await expectNoHorizontalOverflow(page);
         await card.screenshot({

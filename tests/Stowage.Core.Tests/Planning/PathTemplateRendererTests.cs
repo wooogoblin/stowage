@@ -285,14 +285,14 @@ namespace Stowage.Core.Tests.Planning {
         public void Render_NamePatternDoesNotMatch_ReturnsMismatchError_Test() {
             TemplateRenderResult result = PathTemplateRenderer.Render(
                 Music,
-                "Исполнитель – 1984 – Альбом",
-                "Исполнитель – 1984 – Альбом/01.flac");
+                "Artist – 1984 – Album",
+                "Artist – 1984 – Album/01.flac");
 
             Assert.That(
                 result,
                 Is.EqualTo(new TemplateRenderResult(
                     null,
-                    new LocalizedText(TextCodes.NamePatternMismatch, ("name", "Исполнитель – 1984 – Альбом"), ("category", "Music")))));
+                    new LocalizedText(TextCodes.NamePatternMismatch, ("name", "Artist – 1984 – Album"), ("category", "Music")))));
         }
 
         [Test]
