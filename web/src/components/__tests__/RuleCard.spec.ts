@@ -8,7 +8,7 @@ import { withI18n } from "@/test/i18n";
 function rule(enabled: boolean): ClassificationRule {
     return {
         id: "5f0c7a52-3b1e-4d38-9a51-6f2f1d7c0a11",
-        name: "Метка series",
+        name: "Label series",
         enabled,
         categoryId: "",
         labels: ["series"],
@@ -35,9 +35,9 @@ describe("RuleCard", () => {
     });
 
     it.each([
-        [true, "Включено"],
-        [false, "Выключено"],
-    ])("labels the toggle of an enabled=%s rule as «%s»", (enabled, label) => {
+        [true, "On"],
+        [false, "Off"],
+    ])('labels the toggle of an enabled=%s rule as "%s"', (enabled, label) => {
         expect(mountCard(enabled).get("[role=switch]").text()).toBe(label);
     });
 
@@ -52,14 +52,14 @@ describe("RuleCard", () => {
 
     it("moves a middle rule up and down", async () => {
         const wrapper = mountCard(true, false, false);
-        await wrapper.get('[aria-label="Поднять правило"]').trigger("click");
-        await wrapper.get('[aria-label="Опустить правило"]').trigger("click");
+        await wrapper.get('[aria-label="Move rule up"]').trigger("click");
+        await wrapper.get('[aria-label="Move rule down"]').trigger("click");
         expect(wrapper.emitted("move")).toEqual([[-1], [1]]);
     });
 
     it("disables moving the only rule", () => {
         const wrapper = mountCard(true);
-        expect(wrapper.get('[aria-label="Поднять правило"]').attributes("disabled")).toBeDefined();
-        expect(wrapper.get('[aria-label="Опустить правило"]').attributes("disabled")).toBeDefined();
+        expect(wrapper.get('[aria-label="Move rule up"]').attributes("disabled")).toBeDefined();
+        expect(wrapper.get('[aria-label="Move rule down"]').attributes("disabled")).toBeDefined();
     });
 });

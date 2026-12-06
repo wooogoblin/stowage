@@ -37,7 +37,7 @@ export async function horizontalOverflows(page: Page): Promise<string[]> {
         const found: string[] = [];
         const root = document.documentElement;
         if (root.scrollWidth > root.clientWidth + 1) {
-            found.push(`страница: ${root.scrollWidth} > ${root.clientWidth}`);
+            found.push(`page: ${root.scrollWidth} > ${root.clientWidth}`);
         }
         for (const element of document.querySelectorAll<HTMLElement>(
             ".q-page *, .q-dialog *, .q-drawer *"
@@ -91,7 +91,7 @@ export async function contrastRatio(locator: Locator): Promise<number> {
 
 export async function expectReadable(locator: Locator, minimum = 4.5): Promise<void> {
     const text = (await locator.textContent())?.trim();
-    expect(await contrastRatio(locator), `контраст «${text}»`).toBeGreaterThanOrEqual(minimum);
+    expect(await contrastRatio(locator), `contrast "${text}"`).toBeGreaterThanOrEqual(minimum);
 }
 
 export type UiLocale = "en" | "ru";
@@ -104,7 +104,7 @@ interface Fixtures {
 export const localeStorageKey = "stowage.locale";
 
 export const test = base.extend<Fixtures>({
-    uiLocale: ["ru", { option: true }],
+    uiLocale: ["en", { option: true }],
     guard: [
         async ({ page, uiLocale }, use) => {
             if (uiLocale) {
@@ -114,18 +114,18 @@ export const test = base.extend<Fixtures>({
                 ] as const);
             }
             const problems: string[] = [];
-            page.on("pageerror", error => problems.push(`ошибка страницы: ${error.message}`));
+            page.on("pageerror", error => problems.push(`page error: ${error.message}`));
             page.on("console", message => {
                 if (
                     message.type() === "error" &&
                     !message.text().startsWith("Failed to load resource")
                 ) {
-                    problems.push(`консоль: ${message.text()}`);
+                    problems.push(`console: ${message.text()}`);
                 }
             });
             page.on("response", response => {
                 if (response.status() >= 500) {
-                    problems.push(`ответ ${response.status()}: ${response.url()}`);
+                    problems.push(`response ${response.status()}: ${response.url()}`);
                 }
             });
             const reset = await page.request.post("/api/__mock/reset", { headers: csrfHeaders });
@@ -147,6 +147,8 @@ export function isMobile(page: Page): boolean {
 export function placementRows(page: Page): Locator {
     return page.locator(".q-page .q-table tbody tr, .q-page .q-table__grid-content .q-card");
 }
+
+export const journalEntries: (page: Page) => Locator = placementRows;
 
 export function placementRow(page: Page, torrentName: string): Locator {
     return placementRows(page).filter({ hasText: torrentName });

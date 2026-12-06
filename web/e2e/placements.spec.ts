@@ -12,155 +12,151 @@ import {
     test,
 } from "./fixtures";
 
-test.describe("раздачи", () => {
+test.describe("downloads", () => {
     test.beforeEach(async ({ page }) => {
         await signIn(page);
         await page.goto("/placements");
         await expect(placementRows(page).first()).toBeVisible();
     });
 
-    test("по умолчанию показывает раздачи, которым нужно внимание", async ({ page }) => {
-        await expect(filterChip(page, "Нужно внимание")).toContainText("6");
+    test("shows torrents that need attention by default", async ({ page }) => {
+        await expect(filterChip(page, "Needs attention")).toContainText("6");
         await expect(placementRows(page)).toHaveCount(6);
         await expect(
             placementRow(page, "Black Sabbath - Heaven and Hell (1980) [FLAC]")
-        ).toContainText("Ошибка");
+        ).toContainText("Failed");
         await expect(placementRow(page, "Blade.Runner.2049.2017.1080p.BluRay.BDMV")).toContainText(
-            "Нужен разбор"
+            "Needs review"
         );
     });
 
-    test("склоняет число файлов", async ({ page }) => {
+    test("pluralizes the number of files", async ({ page }) => {
         await expect(placementRow(page, "Dune.Part.Two.2024.2160p.UHD.BluRay.mkv")).toContainText(
-            "1 файл ·"
+            "1 file ·"
         );
-        await filterChip(page, "Все").click();
+        await filterChip(page, "All").click();
         await expect(placementRow(page, "Breaking.Bad.S05.1080p.BluRay")).toContainText(
-            "16 файлов ·"
+            "16 files ·"
         );
     });
 
-    test("у раздачи без плана вместо числа файлов показана причина", async ({ page }) => {
+    test("a torrent without a plan shows the reason instead of the file count", async ({
+        page,
+    }) => {
         const row = placementRow(page, "Blade.Runner.2049.2017.1080p.BluRay.BDMV");
-        await expect(row).toContainText("Ни одно правило не подошло");
-        await expect(row).not.toContainText("файл");
+        await expect(row).toContainText("No rule matched");
+        await expect(row).not.toContainText("file");
     });
 
-    test("фильтры и поиск сужают список", async ({ page }) => {
-        await filterChip(page, "Все").click();
+    test("filters and search narrow the list", async ({ page }) => {
+        await filterChip(page, "All").click();
         await expect(placementRows(page)).toHaveCount(25);
-        await filterChip(page, "Ошибки").click();
+        await filterChip(page, "Errors").click();
         await expect(placementRows(page)).toHaveCount(2);
-        await filterChip(page, "Все").click();
-        await page.getByLabel("Поиск по имени").fill("maiden");
+        await filterChip(page, "All").click();
+        await page.getByLabel("Search by name").fill("maiden");
         await expect(placementRows(page)).toHaveCount(1);
         await expect(placementRows(page)).toContainText("Iron Maiden - Powerslave (1984) [FLAC]");
-        await page.getByLabel("Поиск по имени").fill("нет такой раздачи");
-        await expect(page.getByText("Раздач с такими условиями нет")).toBeVisible();
+        await page.getByLabel("Search by name").fill("no such torrent");
+        await expect(page.getByText("No torrents match")).toBeVisible();
     });
 
-    test("детали раздачи открываются по клику и закрываются", async ({ page }) => {
+    test("torrent details open on click and close", async ({ page }) => {
         await placementRow(page, "Blade.Runner.2049.2017.1080p.BluRay.BDMV").click();
         const drawer = detailsDrawer(page);
         await expect(page).toHaveURL(/[?&]id=/);
         await expect(drawer.getByText("Blade.Runner.2049.2017.1080p.BluRay.BDMV")).toBeVisible();
-        await expect(drawer.getByText("Ни одно правило не подошло")).toHaveCount(1);
-        await expect(drawer.getByText("Файлов в плане нет")).toBeVisible();
-        await drawer.getByRole("tab", { name: "История" }).click();
-        await expect(
-            drawer.locator(".q-tab-panel").getByText("Ни одно правило не подошло")
-        ).toBeVisible();
+        await expect(drawer.getByText("No rule matched")).toHaveCount(1);
+        await expect(drawer.getByText("No files in the plan")).toBeVisible();
+        await drawer.getByRole("tab", { name: "History" }).click();
+        await expect(drawer.locator(".q-tab-panel").getByText("No rule matched")).toBeVisible();
         await expectNoHorizontalOverflow(page);
-        await drawer.getByRole("button", { name: "Закрыть детали" }).click();
+        await drawer.getByRole("button", { name: "Close details" }).click();
         await expect(page).not.toHaveURL(/[?&]id=/);
         await expect(drawer).toBeHidden();
     });
 
-    test("ручной выбор категории показывает план и ставит раздачу в очередь", async ({ page }) => {
+    test("a manual category choice shows the plan and queues the torrent", async ({ page }) => {
         await placementRow(page, "Foundation.S02.1080p.ATVP.WEB-DL").click();
         const drawer = detailsDrawer(page);
         const choose = drawer.getByRole("button", {
-            name: "Выбрать категорию",
+            name: "Choose category",
         });
         await expect(choose).toBeDisabled();
-        await drawer.getByLabel("Категория").click();
-        await page.locator(".q-menu .q-item").filter({ hasText: "Сериалы" }).click();
+        await drawer.getByLabel("Category").click();
+        await page.locator(".q-menu .q-item").filter({ hasText: "TV Shows" }).click();
         await expect(
-            drawer.getByText(
-                "Предпросмотр плана для категории «Сериалы». Пока ничего не применено."
-            )
+            drawer.getByText('Plan preview for category "TV Shows". Nothing is applied yet.')
         ).toBeVisible();
         await expect(
             drawer.getByText(/VIDEO\/Series\/Foundation\/Season 02\//).first()
         ).toBeVisible();
         await choose.click();
-        await expect(drawer.getByText("В очереди: Выбрать категорию")).toBeVisible();
-        await expect(drawer.getByText("План готов")).toBeVisible({
+        await expect(drawer.getByText("Queued: Choose category")).toBeVisible();
+        await expect(drawer.getByText("Awaiting approval")).toBeVisible({
             timeout: 10_000,
         });
-        await expect(drawer.getByText("Категория выбрана вручную").first()).toBeVisible();
+        await expect(drawer.getByText("Category chosen manually").first()).toBeVisible();
     });
 
-    test("пропуск раздачи переводит её в «Пропущено»", async ({ page }) => {
-        await placementRow(page, "Сборник разного").click();
+    test("an ignored torrent moves to Ignored", async ({ page }) => {
+        await placementRow(page, "Misc collection").click();
         const drawer = detailsDrawer(page);
-        await drawer.getByRole("button", { name: "Пропустить" }).click();
-        await expect(drawer.getByText("Пропущено", { exact: true })).toBeVisible({
+        await drawer.getByRole("button", { name: "Ignore" }).click();
+        await expect(drawer.getByText("Ignored", { exact: true })).toBeVisible({
             timeout: 10_000,
         });
     });
 
-    test("быстрая кнопка «Повторить» в строке ставит повтор в очередь", async ({ page }) => {
-        test.skip(isMobile(page), "на телефоне строки — карточки без быстрых кнопок");
+    test("the quick Retry button in a row queues a retry", async ({ page }) => {
+        test.skip(isMobile(page), "on a phone rows are cards without quick buttons");
         const row = placementRow(page, "Dune.Part.Two.2024.2160p.UHD.BluRay.mkv");
-        await row.getByRole("button", { name: "Повторить" }).click();
+        await row.getByRole("button", { name: "Retry" }).click();
         await expect(page).not.toHaveURL(/[?&]id=/);
-        await expect(row.getByText("В очереди")).toBeVisible();
+        await expect(row.getByText("Queued")).toBeVisible();
     });
 
-    test("в пробном режиме «Разложить все» недоступно", async ({ page }) => {
-        await filterChip(page, "Ждут подтверждения").click();
-        await expect(page.getByRole("button", { name: /Разложить все/ })).toBeDisabled();
+    test("Approve all is disabled in dry run", async ({ page }) => {
+        await filterChip(page, "Awaiting approval").click();
+        await expect(page.getByRole("button", { name: /Approve all/ })).toBeDisabled();
         await placementRows(page).first().click();
-        await expect(detailsDrawer(page).getByRole("button", { name: "Разложить" })).toHaveCount(0);
+        await expect(detailsDrawer(page).getByRole("button", { name: "Approve" })).toHaveCount(0);
     });
 
-    test("«Разложить все» спрашивает подтверждение и раскладывает", async ({ page }) => {
+    test("Approve all asks for confirmation and places the torrents", async ({ page }) => {
         await setMode(page, "Approval");
         await page.reload();
-        await filterChip(page, "Ждут подтверждения").click();
+        await filterChip(page, "Awaiting approval").click();
         const count = await placementRows(page).count();
         expect(count).toBeGreaterThan(1);
-        await page.getByRole("button", { name: `Разложить все (${count})` }).click();
-        await expect(dialog(page)).toContainText("Откатить можно по одной из деталей раздачи.");
-        await expect(dialog(page)).toContainText(
-            /Разложить \d+ (раздачу|раздачи|раздач) в библиотеку\?/
-        );
+        await page.getByRole("button", { name: `Approve all (${count})` }).click();
+        await expect(dialog(page)).toContainText("You can roll back each one from its details.");
+        await expect(dialog(page)).toContainText(/Place \d+ torrents into the library\?/);
         await expectNoHorizontalOverflow(page);
-        await dialog(page).getByRole("button", { name: "Отмена" }).click();
+        await dialog(page).getByRole("button", { name: "Cancel" }).click();
         await expect(placementRows(page)).toHaveCount(count);
-        await page.getByRole("button", { name: `Разложить все (${count})` }).click();
-        await dialog(page).getByRole("button", { name: "Разложить все" }).click();
-        await expect(page.getByText("Раздач с такими условиями нет")).toBeVisible({
+        await page.getByRole("button", { name: `Approve all (${count})` }).click();
+        await dialog(page).getByRole("button", { name: "Approve all" }).click();
+        await expect(page.getByText("No torrents match")).toBeVisible({
             timeout: 10_000,
         });
     });
 
-    test("откат спрашивает подтверждение с числом файлов", async ({ page }) => {
+    test("a rollback asks for confirmation with the file count", async ({ page }) => {
         await setMode(page, "Approval");
         await page.reload();
-        await filterChip(page, "Разложено").click();
+        await filterChip(page, "Placed").click();
         await placementRow(page, "Andor.S02.1080p.DSNP.WEB-DL").click();
         const drawer = detailsDrawer(page);
-        await drawer.getByRole("button", { name: "Откатить" }).click();
+        await drawer.getByRole("button", { name: "Roll back" }).click();
         await expect(dialog(page)).toContainText(
-            "Убрать 12 файлов из библиотеки? Исходные файлы в загрузках не трогаются."
+            "Remove 12 files from the library? Source files in the download folder stay untouched."
         );
-        await dialog(page).getByRole("button", { name: "Отмена" }).click();
-        await expect(drawer.getByText("Разложено", { exact: true })).toBeVisible();
-        await drawer.getByRole("button", { name: "Откатить" }).click();
-        await dialog(page).getByRole("button", { name: "Откатить" }).click();
-        await expect(drawer.getByText("Откат выполнен")).toBeVisible({
+        await dialog(page).getByRole("button", { name: "Cancel" }).click();
+        await expect(drawer.locator(".q-badge").getByText("Placed", { exact: true })).toBeVisible();
+        await drawer.getByRole("button", { name: "Roll back" }).click();
+        await dialog(page).getByRole("button", { name: "Roll back" }).click();
+        await expect(drawer.locator(".q-badge").getByText("Rolled back")).toBeVisible({
             timeout: 10_000,
         });
     });

@@ -7,14 +7,14 @@ import ru from "@/i18n/ru";
 import { withI18n } from "@/test/i18n";
 
 beforeEach(() => {
-    withI18n();
+    withI18n("ru");
 });
 
 describe("language switch", () => {
     it("changes mounted texts, html lang and the Quasar language", async () => {
         const wrapper = mount(StatusBadge, {
             props: { status: "Failed" },
-            global: { plugins: [Quasar, withI18n()] },
+            global: { plugins: [Quasar, withI18n("ru")] },
         });
         expect(wrapper.text()).toBe("Ошибка");
 
@@ -54,23 +54,23 @@ describe("plural forms", () => {
         [21, "21 files"],
         [0, "0 files"],
     ])("en: %i → %s", (count, expected) => {
-        withI18n("en");
+        withI18n();
         expect(i18n.global.t("common.files", count)).toBe(expected);
     });
 
     it("uses the count argument of a backend text", () => {
         const text = {
             code: "nameMismatch",
-            args: { category: "Музыка", count: "21" },
+            args: { category: "Music", count: "21" },
             message:
-                'Names did not match the pattern of category "Музыка": 21 file(s) placed as in the torrent.',
+                'Names did not match the pattern of category "Music": 21 file(s) placed as in the torrent.',
         };
         expect(localize(text)).toBe(
-            "Имя не подошло под разбор категории «Музыка»: 21 файл разложен как в раздаче."
+            "Имя не подошло под разбор категории «Music»: 21 файл разложен как в раздаче."
         );
-        withI18n("en");
+        withI18n();
         expect(localize(text)).toBe(
-            'Names did not match the pattern of category "Музыка": 21 files placed as in the torrent.'
+            'Names did not match the pattern of category "Music": 21 files placed as in the torrent.'
         );
     });
 
@@ -137,14 +137,14 @@ describe("backend texts", () => {
         expect(
             localize({
                 code: "text",
-                args: { text: "Правило «Сериал по номеру сезона»" },
-                message: "Правило «Сериал по номеру сезона»",
+                args: { text: 'Rule "TV episode by season number"' },
+                message: 'Rule "TV episode by season number"',
             })
-        ).toBe("Правило «Сериал по номеру сезона»");
+        ).toBe('Rule "TV episode by season number"');
     });
 
     it("keeps literal braces in a template", () => {
-        withI18n("en");
+        withI18n();
         expect(localize({ code: "malformedToken", args: {}, message: "" })).toBe(
             "Template has an unclosed or extra curly brace. Write tokens as {name} or {name:00}."
         );
@@ -183,7 +183,7 @@ describe("journal search codes", () => {
     });
 
     it("uses the English dictionary in English", () => {
-        withI18n("en");
+        withI18n();
         expect(searchCodes("already taken")).toEqual(["destinationBusy"]);
         expect(searchCodes("занят")).toEqual([]);
     });

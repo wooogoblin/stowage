@@ -220,28 +220,28 @@ namespace Stowage.Service.Tests.Storage {
                 await new PlacementRepository(context).AddAsync(placement, CancellationToken.None);
                 await context.Database.ExecuteSqlRawAsync(
                     "UPDATE Placements SET Reason = {0}, Error = {1}, SkippedFiles = {2} WHERE Id = {3}",
-                    "Правило «Сериал по номеру сезона»",
-                    "Путь уже занят: VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv",
-                    "[{\"path\":\"Severance.S02E03.1080p.WEB-DL/Extras/Making.of.mkv\",\"reason\":\"TemplateFailed\",\"detail\":\"Для «Extras/Making.of.mkv» нет значения токена {season}\"}]",
+                    "Rule \"TV episode by season number\"",
+                    "Path is already taken: VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv",
+                    "[{\"path\":\"Severance.S02E03.1080p.WEB-DL/Extras/Making.of.mkv\",\"reason\":\"TemplateFailed\",\"detail\":\"No value for token {season} in \\\"Extras/Making.of.mkv\\\"\"}]",
                     placement.Id);
             }
 
             await using StowageDbContext reading = database.CreateContext();
             Placement loaded = (await new PlacementRepository(reading).FindAsync(placement.Id, CancellationToken.None))!;
 
-            Assert.That(loaded.Reason, Is.EqualTo(new LocalizedText(TextCodes.Text, ("text", "Правило «Сериал по номеру сезона»"))));
+            Assert.That(loaded.Reason, Is.EqualTo(new LocalizedText(TextCodes.Text, ("text", "Rule \"TV episode by season number\""))));
             Assert.That(
                 loaded.Error,
                 Is.EqualTo(new LocalizedText(
                     TextCodes.Text,
-                    ("text", "Путь уже занят: VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv"))));
+                    ("text", "Path is already taken: VIDEO/Series/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv"))));
             Assert.That(
                 loaded.SkippedFiles,
                 Is.EqualTo(new[] {
                     new SkippedFile(
                         "Severance.S02E03.1080p.WEB-DL/Extras/Making.of.mkv",
                         SkipReason.TemplateFailed,
-                        new LocalizedText(TextCodes.Text, ("text", "Для «Extras/Making.of.mkv» нет значения токена {season}")))
+                        new LocalizedText(TextCodes.Text, ("text", "No value for token {season} in \"Extras/Making.of.mkv\"")))
                 }));
         }
 
