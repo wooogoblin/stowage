@@ -17,5 +17,7 @@ namespace Stowage.Core.Facades.Models {
         bool SourceRemoved,
         PlacementCommandKind? QueuedCommand,
         IReadOnlyList<PlacementCommandKind> AvailableActions,
-        DateTimeOffset UpdatedAt);
+        DateTimeOffset UpdatedAt) {
+        public Guid? PlanVersion { get; init; }
+    }
 }

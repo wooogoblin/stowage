@@ -3,6 +3,7 @@ namespace Stowage.Core.Placements {
         Task<Placement?> FindAsync(Guid id, CancellationToken cancellationToken);
         Task<Placement?> FindByTorrentAsync(string hash, DateTimeOffset addedAt, CancellationToken cancellationToken);
         Task<IReadOnlyList<Placement>> GetAllAsync(CancellationToken cancellationToken);
+        Task<IReadOnlyList<Placement>> GetByStatusAsync(PlacementStatus status, CancellationToken cancellationToken);
         Task AddAsync(Placement placement, CancellationToken cancellationToken);
         Task SaveAsync(Placement placement, CancellationToken cancellationToken);
         Task SaveFileAsync(PlacementFile file, CancellationToken cancellationToken);

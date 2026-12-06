@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Cleanup rechecks the current torrent and both copies before each removal request. Approval applies only to the reviewed plan, including its operation and cleanup settings.
+- The approval API requires the plan version from the placement response. Bulk approval takes a map from placement ID to plan version.
+- Rollback rechecks each source before deleting its library copy and works after a torrent is removed if its download remains intact.
+- Placement waits for Transmission verification and can recover a missing temporary file from an unchanged source. Download details show missing files and stop polling plans that were removed.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

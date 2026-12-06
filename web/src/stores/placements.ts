@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
+import { ApiError } from "@/api/client";
 import { placementsApi } from "@/api/placements";
 import type {
     PlacementCommandKind,
@@ -22,6 +23,8 @@ export const usePlacementsStore = defineStore("placements", () => {
     const selectedId = ref<string | null>(null);
     const detail = ref<PlacementDetailDto | null>(null);
     const detailLoading = ref(false);
+    const detailMissing = ref(false);
+    let detailRequest: AbortController | null = null;
 
     const counts = computed<Record<PlacementStatus, number>>(() => {
         const result = Object.fromEntries(placementStatuses.map(s => [s, 0])) as Record<
@@ -48,6 +51,9 @@ export const usePlacementsStore = defineStore("placements", () => {
     }
 
     async function refresh(): Promise<void> {
+        if (loading.value) {
+            return;
+        }
         loading.value = true;
         try {
             items.value = await placementsApi.list();
@@ -57,43 +63,63 @@ export const usePlacementsStore = defineStore("placements", () => {
         } finally {
             loading.value = false;
         }
-        if (selectedId.value) {
+        if (selectedId.value && !detailMissing.value && !detailRequest) {
             await loadDetail(selectedId.value, false);
         }
     }
 
     async function loadDetail(id: string, showLoading = true): Promise<void> {
-        selectedId.value = id;
-        if (showLoading) {
-            detailLoading.value = true;
+        if (selectedId.value === id && detailRequest) {
+            return;
         }
+        detailRequest?.abort();
+        const request = new AbortController();
+        detailRequest = request;
+        if (selectedId.value !== id) {
+            detail.value = null;
+        }
+        selectedId.value = id;
+        detailMissing.value = false;
+        detailLoading.value = showLoading;
         try {
-            const loadedDetail = await placementsApi.get(id);
-            if (selectedId.value === id) {
+            const loadedDetail = await placementsApi.get(id, request.signal);
+            if (request === detailRequest) {
                 detail.value = loadedDetail;
             }
         } catch (e) {
-            if (selectedId.value === id) {
-                detail.value = null;
-                notifyError(e);
+            if (request === detailRequest) {
+                if (e instanceof ApiError && e.status === 404) {
+                    detail.value = null;
+                    detailMissing.value = true;
+                } else {
+                    notifyError(e);
+                }
             }
         } finally {
-            detailLoading.value = false;
+            if (request === detailRequest) {
+                detailRequest = null;
+                detailLoading.value = false;
+            }
         }
     }
 
     function clearSelection(): void {
+        detailRequest?.abort();
+        detailRequest = null;
         selectedId.value = null;
         detail.value = null;
+        detailMissing.value = false;
+        detailLoading.value = false;
     }
 
     async function sendCommand(
         id: string,
         kind: PlacementCommandKind,
-        categoryId?: string
+        categoryId?: string,
+        planVersion?: string
     ): Promise<boolean> {
         try {
-            await placementsApi.command(id, { kind, categoryId });
+            await placementsApi.command(id, { kind, categoryId, planVersion });
             notifySuccess(i18n.global.t(`command.${kind}.notice`));
             await refresh();
             return true;
@@ -103,10 +129,14 @@ export const usePlacementsStore = defineStore("placements", () => {
         }
     }
 
-    async function approveAll(): Promise<void> {
+    async function approveAll(planVersions: Record<string, string>): Promise<void> {
         try {
-            const result = await placementsApi.approveAll();
-            notifySuccess(i18n.global.t("command.approveAllNotice", { count: result.count }));
+            const result = await placementsApi.approveAll(planVersions);
+            notifySuccess(
+                i18n.global.t("command.approveAllNotice", {
+                    count: result.count,
+                })
+            );
             await refresh();
         } catch (e) {
             notifyError(e);
@@ -122,6 +152,7 @@ export const usePlacementsStore = defineStore("placements", () => {
         selectedId,
         detail,
         detailLoading,
+        detailMissing,
         counts,
         visibleItems,
         refresh,

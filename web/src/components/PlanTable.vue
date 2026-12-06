@@ -21,8 +21,22 @@
         >
             <template #item="cell">
                 <div class="col-12 q-pa-sm plan-item">
-                    <div class="mono wrap-path">{{ cell.row.destination }}</div>
-                    <div class="mono text-caption text-grey-6 wrap-path">{{ cell.row.source }}</div>
+                    <div class="mono wrap-path">
+                        {{ cell.row.destination }}
+                        <q-badge
+                            v-if="cell.row.destinationMissing"
+                            color="negative"
+                            :label="t('plan.missing')"
+                        />
+                    </div>
+                    <div class="mono text-caption text-grey-6 wrap-path">
+                        {{ cell.row.source }}
+                        <q-badge
+                            v-if="cell.row.sourceMissing"
+                            color="negative"
+                            :label="t('plan.missing')"
+                        />
+                    </div>
                     <div class="text-caption q-mt-xs">
                         {{ t(`fileAction.${cell.row.action as FileAction}.title`) }} ·
                         <span class="tabular">{{ formatBytes(cell.row.length) }}</span>
@@ -35,8 +49,22 @@
             </template>
             <template #body-cell-path="cell">
                 <q-td :props="cell" class="wrap-path plan-path">
-                    <div class="mono">{{ cell.row.destination }}</div>
-                    <div class="mono text-caption text-grey-6">{{ cell.row.source }}</div>
+                    <div class="mono">
+                        {{ cell.row.destination }}
+                        <q-badge
+                            v-if="cell.row.destinationMissing"
+                            color="negative"
+                            :label="t('plan.missing')"
+                        />
+                    </div>
+                    <div class="mono text-caption text-grey-6">
+                        {{ cell.row.source }}
+                        <q-badge
+                            v-if="cell.row.sourceMissing"
+                            color="negative"
+                            :label="t('plan.missing')"
+                        />
+                    </div>
                 </q-td>
             </template>
             <template #body-cell-length="cell">
@@ -88,7 +116,11 @@ import type {
 import { localize } from "@/i18n";
 import { formatBytes } from "@/utils/formatBytes";
 
-export type PlanRow = PlannedFile & { state?: PlacementFileState };
+export type PlanRow = PlannedFile & {
+    state?: PlacementFileState;
+    sourceMissing?: boolean;
+    destinationMissing?: boolean;
+};
 
 const props = withDefaults(
     defineProps<{

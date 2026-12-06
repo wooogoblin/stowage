@@ -1,11 +1,10 @@
-using Stowage.Core.Placements;
 using Stowage.Core.Settings;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Cleanup {
     public static class CleanupDecider {
-        public static bool IsDue(Placement placement, TorrentDto torrent, CleanupPolicy policy, DateTimeOffset now) {
-            if(placement.Action == FileAction.Move) {
+        public static bool IsDue(FileAction action, TorrentDto torrent, CleanupPolicy policy, DateTimeOffset now) {
+            if(action == FileAction.Move) {
                 return true;
             }
 

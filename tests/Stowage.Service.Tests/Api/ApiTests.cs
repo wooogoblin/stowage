@@ -374,7 +374,7 @@ namespace Stowage.Service.Tests.Api {
 
             HttpResponseMessage response = await client.PostAsJsonAsync(
                 $"/api/placements/{placement.Id}/commands",
-                new { kind = "Approve" });
+                new { kind = "Approve", planVersion = placement.GetPlanVersion() });
             JsonElement detail = await GetJson($"/api/placements/{placement.Id}");
 
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
@@ -422,15 +422,28 @@ namespace Stowage.Service.Tests.Api {
         public async Task ApproveAll_TwoPlannedPlacements_Returns202WithCount_Test() {
             await Login(StowageFactory.AdminPassword);
             await client.PutAsJsonAsync("/api/settings", (await GetSettings()) with { Mode = ProcessingMode.Approval }, StowageJson.Options);
-            await SeedPlacement("Severance.S02E03.1080p.WEB-DL", PlacementStatus.Planned, "a1");
-            await SeedPlacement("Dune.Part.Two.2024.2160p", PlacementStatus.Planned, "a2");
+            Placement first = await SeedPlacement("Severance.S02E03.1080p.WEB-DL", PlacementStatus.Planned, "a1");
+            Placement second = await SeedPlacement("Dune.Part.Two.2024.2160p", PlacementStatus.Planned, "a2");
             await SeedPlacement("Andor.S02E01.1080p", PlacementStatus.Failed, "a3");
 
-            HttpResponseMessage response = await client.PostAsync("/api/placements/approve-all", null);
+            Dictionary<Guid, Guid> versions = new() {
+                [first.Id] = first.GetPlanVersion()!.Value,
+                [second.Id] = second.GetPlanVersion()!.Value
+            };
+            HttpResponseMessage response = await client.PostAsJsonAsync("/api/placements/approve-all", versions);
 
             JsonElement body = await response.Content.ReadFromJsonAsync<JsonElement>();
             Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
             Assert.That(body.GetProperty("count").GetInt32(), Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task ApproveAll_NoBody_ReturnsUnsupportedMediaType_Test() {
+            await Login(StowageFactory.AdminPassword);
+
+            HttpResponseMessage response = await client.PostAsync("/api/placements/approve-all", null);
+
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.UnsupportedMediaType));
         }
 
         [Test]

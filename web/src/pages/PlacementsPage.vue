@@ -286,11 +286,15 @@ function runQuick(row: PlacementSummaryDto, kind: PlacementCommandKind): void {
     if (kind === "AssignCategory") {
         open(row.id);
     } else {
-        void placements.sendCommand(row.id, kind);
+        void placements.sendCommand(row.id, kind, undefined, row.planVersion ?? undefined);
     }
 }
 
 function confirmApproveAll(): void {
+    const planned = placements.items.filter(item => item.status === "Planned");
+    const planVersions = Object.fromEntries(
+        planned.flatMap(item => (item.planVersion ? [[item.id, item.planVersion]] : []))
+    );
     Dialog.create({
         color: "primary",
         title: t("placements.approveAllTitle"),
@@ -300,7 +304,7 @@ function confirmApproveAll(): void {
         cancel: { label: t("common.cancel"), flat: true, noCaps: true },
         ok: { label: t("placements.approveAllTitle"), color: "primary", noCaps: true },
         persistent: true,
-    }).onOk(() => void placements.approveAll());
+    }).onOk(() => void placements.approveAll(planVersions));
 }
 
 watch(

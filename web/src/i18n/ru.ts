@@ -141,6 +141,10 @@ const ru: MessageSchema = {
         seedDays: "Дней раздачи",
         ratio: "Ратио",
         notUsed: "Пусто — не учитывать",
+        daysValue:
+            "через {count} день раздачи | через {count} дня раздачи | через {count} дней раздачи",
+        ratioValue: "при ратио {value}",
+        either: "{days} или {ratio}",
     },
     collision: {
         Fail: "Остановиться с ошибкой",
@@ -259,6 +263,9 @@ const ru: MessageSchema = {
             "Разложить {torrents} в библиотеку? Откатить можно по одной из деталей раздачи.",
     },
     drawer: {
+        planRemoved: "Этот план размещения больше недоступен.",
+        torrentRemoved: "Торрента больше нет в Transmission.",
+        rollbackUnavailable: "Откат недоступен. {reason}",
         loading: "Загружаю…",
         queued: "В очереди: {command}",
         close: "Закрыть детали",
@@ -274,6 +281,7 @@ const ru: MessageSchema = {
         rollbackOk: "Откатить",
     },
     plan: {
+        missing: "Отсутствует",
         noFiles: "Файлов в плане нет",
         skipped: "Пропущено: {count}",
         columnPath: "Назначение и источник",
@@ -514,6 +522,12 @@ const ru: MessageSchema = {
         categoryRemoved: "Категория удалена из настроек",
         libraryFileChanged: "файл {path} в библиотеке изменён или удалён",
         sourceFileChanged: "исходный файл {path} изменился",
+        cleanupPathsChanged:
+            "папка загрузки или список файлов торрента изменились после размещения",
+        cleanupSnapshotIncomplete:
+            "не удалось прочитать все торренты из Transmission и проверить общие файлы",
+        cleanupSettingsChanged: "настройки изменились во время проверки раздач",
+        cleanupTorrentIncomplete: "Transmission проверяет торрент или считает его незавершённым",
         sharedFile: "файл {path} используется раздачей «{torrent}»",
         actionNoLongerAvailable: "Действие «{action}» больше недоступно",
         torrentGoneActionCancelled:

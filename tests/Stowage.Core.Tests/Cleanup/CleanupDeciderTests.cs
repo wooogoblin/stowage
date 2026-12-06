@@ -1,5 +1,4 @@
 using Stowage.Core.Cleanup;
-using Stowage.Core.Placements;
 using Stowage.Core.Settings;
 using Stowage.Core.Torrents;
 
@@ -7,10 +6,6 @@ namespace Stowage.Core.Tests.Cleanup {
     [TestFixture]
     public class CleanupDeciderTests {
         static readonly DateTimeOffset Now = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
-
-        static Placement HardlinkPlacement() {
-            return new Placement { Action = FileAction.Hardlink };
-        }
 
         static TorrentDto Torrent(double ratio, TimeSpan? doneAgo) {
             return TorrentBuilder.Create("Severance.S02E03.1080p.WEB-DL")
@@ -21,10 +16,8 @@ namespace Stowage.Core.Tests.Cleanup {
 
         [Test]
         public void IsDue_MoveAction_ReturnsTrueEvenWhenNever_Test() {
-            Placement placement = new() { Action = FileAction.Move };
-
             bool due = CleanupDecider.IsDue(
-                placement,
+                FileAction.Move,
                 Torrent(0, TimeSpan.Zero),
                 new CleanupPolicy(CleanupKind.Never, null, null),
                 Now);
@@ -35,7 +28,7 @@ namespace Stowage.Core.Tests.Cleanup {
         [Test]
         public void IsDue_Immediately_ReturnsTrue_Test() {
             bool due = CleanupDecider.IsDue(
-                HardlinkPlacement(),
+                FileAction.Hardlink,
                 Torrent(0, TimeSpan.Zero),
                 new CleanupPolicy(CleanupKind.Immediately, null, null),
                 Now);
@@ -46,7 +39,7 @@ namespace Stowage.Core.Tests.Cleanup {
         [Test]
         public void IsDue_Never_ReturnsFalseEvenWithThresholds_Test() {
             bool due = CleanupDecider.IsDue(
-                HardlinkPlacement(),
+                FileAction.Hardlink,
                 Torrent(10, TimeSpan.FromDays(100)),
                 new CleanupPolicy(CleanupKind.Never, 1, 1),
                 Now);
@@ -59,7 +52,7 @@ namespace Stowage.Core.Tests.Cleanup {
         [TestCase(1.49, false)]
         public void IsDue_AfterThresholdByRatio_ComparesRatio_Test(double ratio, bool expected) {
             bool due = CleanupDecider.IsDue(
-                HardlinkPlacement(),
+                FileAction.Hardlink,
                 Torrent(ratio, TimeSpan.FromDays(1)),
                 new CleanupPolicy(CleanupKind.AfterThreshold, null, 1.5),
                 Now);
@@ -72,7 +65,7 @@ namespace Stowage.Core.Tests.Cleanup {
         [TestCase(6, false)]
         public void IsDue_AfterThresholdBySeedDays_ComparesDaysSinceDone_Test(int days, bool expected) {
             bool due = CleanupDecider.IsDue(
-                HardlinkPlacement(),
+                FileAction.Hardlink,
                 Torrent(0.1, TimeSpan.FromDays(days)),
                 new CleanupPolicy(CleanupKind.AfterThreshold, 7, null),
                 Now);
@@ -86,7 +79,7 @@ namespace Stowage.Core.Tests.Cleanup {
         [TestCase(2.0, 8, true)]
         public void IsDue_AfterThresholdWithBothThresholds_RequiresEither_Test(double ratio, int days, bool expected) {
             bool due = CleanupDecider.IsDue(
-                HardlinkPlacement(),
+                FileAction.Hardlink,
                 Torrent(ratio, TimeSpan.FromDays(days)),
                 new CleanupPolicy(CleanupKind.AfterThreshold, 7, 1.5),
                 Now);
@@ -97,7 +90,7 @@ namespace Stowage.Core.Tests.Cleanup {
         [Test]
         public void IsDue_AfterThresholdWithoutDoneAt_IgnoresSeedDays_Test() {
             bool due = CleanupDecider.IsDue(
-                HardlinkPlacement(),
+                FileAction.Hardlink,
                 Torrent(0.1, null),
                 new CleanupPolicy(CleanupKind.AfterThreshold, 7, null),
                 Now);
@@ -108,7 +101,7 @@ namespace Stowage.Core.Tests.Cleanup {
         [Test]
         public void IsDue_AfterThresholdWithZeroThresholds_ReturnsFalse_Test() {
             bool due = CleanupDecider.IsDue(
-                HardlinkPlacement(),
+                FileAction.Hardlink,
                 Torrent(5, TimeSpan.FromDays(30)),
                 new CleanupPolicy(CleanupKind.AfterThreshold, 0, 0),
                 Now);

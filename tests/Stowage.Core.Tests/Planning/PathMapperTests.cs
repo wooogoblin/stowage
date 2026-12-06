@@ -11,6 +11,7 @@ namespace Stowage.Core.Tests.Planning {
         [TestCase("/downloads/tv", "VIDEO/Downloads/tv")]
         [TestCase("/downloads/tv/", "VIDEO/Downloads/tv")]
         [TestCase("/downloads/tv/Severance", "VIDEO/Downloads/tv/Severance")]
+        [TestCase("//downloads//./tv", "VIDEO/Downloads/tv")]
         public void ToLibrarySource_InsideMapping_ReturnsLibraryPath_Test(string downloadDir, string expected) {
             Assert.That(PathMapper.ToLibrarySource(Mapping, downloadDir), Is.EqualTo(expected));
         }
@@ -21,6 +22,7 @@ namespace Stowage.Core.Tests.Planning {
         [TestCase("/data/other")]
         [TestCase("/")]
         [TestCase("downloads")]
+        [TestCase("/downloads/../downloads")]
         public void ToLibrarySource_OutsideMapping_ReturnsNull_Test(string downloadDir) {
             Assert.That(PathMapper.ToLibrarySource(Mapping, downloadDir), Is.Null);
         }

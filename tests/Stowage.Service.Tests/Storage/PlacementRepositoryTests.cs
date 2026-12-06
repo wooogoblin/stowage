@@ -31,6 +31,9 @@ namespace Stowage.Service.Tests.Storage {
             placement.Files[0].State = PlacementFileState.Installed;
             placement.Files[0].SourceFingerprint = new FileFingerprint(1_500_000_000, PlacementFactory.FileTime);
             placement.Files[0].ResultFingerprint = new FileFingerprint(1_500_000_000, PlacementFactory.FileTime);
+            placement.PlannedCleanup = new CleanupPolicy(CleanupKind.AfterThreshold, 14, 1.5);
+            placement.PlannedCollisionPolicy = CollisionPolicy.Skip;
+            placement.TorrentPresent = false;
             placement.SkippedFiles = [
                 new SkippedFile("Severance.S02E03.1080p.WEB-DL/RARBG.txt", SkipReason.Extra, null),
                 new SkippedFile(
@@ -53,6 +56,9 @@ namespace Stowage.Service.Tests.Storage {
             Assert.That(loaded.Error, Is.Null);
             Assert.That(loaded.DestinationRoot, Is.EqualTo("VIDEO/Series"));
             Assert.That(loaded.CoversAllFiles, Is.True);
+            Assert.That(loaded.PlannedCleanup, Is.EqualTo(placement.PlannedCleanup));
+            Assert.That(loaded.PlannedCollisionPolicy, Is.EqualTo(CollisionPolicy.Skip));
+            Assert.That(loaded.TorrentPresent, Is.False);
             Assert.That(loaded.SkippedFiles, Is.EqualTo(placement.SkippedFiles));
             Assert.That(loaded.Files.Select(f => f.Id), Is.EqualTo(placement.Files.Select(f => f.Id)));
             Assert.That(loaded.Files[0].State, Is.EqualTo(PlacementFileState.Installed));

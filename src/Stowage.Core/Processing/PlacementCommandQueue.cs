@@ -20,11 +20,25 @@ namespace Stowage.Core.Processing {
             }
         }
 
-        public IReadOnlyList<PlacementCommand> DequeueAll() {
+        public IReadOnlyList<PlacementCommand> DequeueAll(PlacementCommandKind? kind = null) {
             lock(syncRoot) {
+                if(kind != null) {
+                    List<PlacementCommand> matching = queued.Where(command => command.Kind == kind).ToList();
+                    queued.RemoveAll(command => command.Kind == kind);
+                    return matching;
+                }
+
                 List<PlacementCommand> commands = [.. queued];
                 queued.Clear();
                 return commands;
+            }
+        }
+
+        public void Defer(PlacementCommand command) {
+            lock(syncRoot) {
+                if(queued.All(c => c.PlacementId != command.PlacementId)) {
+                    queued.Add(command);
+                }
             }
         }
 

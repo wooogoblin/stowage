@@ -27,6 +27,13 @@ namespace Stowage.Core.Processing {
                 scanState.TransmissionError = ex.Text;
                 scanState.TransmissionVersion = null;
                 logger.LogWarning("Transmission is unavailable: {Error}", ex.Message);
+                StowageSettings rollbackSettings = await settingsRepository.GetAsync(cancellationToken);
+                await ProcessCommandsAsync(
+                    commandQueue.DequeueAll(PlacementCommandKind.Rollback), new TorrentSnapshot([], []), rollbackSettings, cancellationToken);
+                if(rollbackSettings.Mode != ProcessingMode.DryRun) {
+                    await ResumeRollbacksAsync(cancellationToken);
+                }
+
                 return;
             }
 
@@ -37,12 +44,22 @@ namespace Stowage.Core.Processing {
                 scanState.TransmissionVersion = await GetVersionAsync(settings.Transmission, cancellationToken);
             }
 
-            foreach(PlacementCommand command in commandQueue.DequeueAll()) {
-                await GuardAsync(
-                    $"command {command.Kind}",
-                    () => placementRepository.FindAsync(command.PlacementId, cancellationToken),
-                    () => commandProcessor.ProcessAsync(command, torrents, settings, cancellationToken),
-                    cancellationToken);
+            StowageSettings currentSettings = await settingsRepository.GetAsync(cancellationToken);
+            if(!CanUseSnapshot(settings.Transmission, currentSettings)) {
+                return;
+            }
+
+            settings = currentSettings;
+            IReadOnlyList<PlacementCommand> commands = commandQueue.DequeueAll();
+            await ProcessCommandsAsync(commands, snapshot, settings, cancellationToken);
+
+            if(commands.Count > 0) {
+                currentSettings = await settingsRepository.GetAsync(cancellationToken);
+                if(!CanUseSnapshot(settings.Transmission, currentSettings)) {
+                    return;
+                }
+
+                settings = currentSettings;
             }
 
             IReadOnlyList<Placement> placements = await placementRepository.GetAllAsync(cancellationToken);
@@ -54,7 +71,7 @@ namespace Stowage.Core.Processing {
                 await GuardAsync(
                     $"torrent {torrent.Name}",
                     () => placementRepository.FindByTorrentAsync(torrent.Hash, torrent.AddedAt, cancellationToken),
-                    () => placementProcessor.ProcessAsync(torrent, placement, torrents, settings, cancellationToken),
+                    () => placementProcessor.ProcessAsync(torrent, placement, snapshot, settings, cancellationToken),
                     cancellationToken);
             }
 
@@ -64,7 +81,7 @@ namespace Stowage.Core.Processing {
                 await GuardAsync(
                     $"removed torrent {placement.TorrentName}",
                     () => Task.FromResult<Placement?>(placement),
-                    () => placementProcessor.HandleRemovedAsync(placement, cancellationToken),
+                    () => placementProcessor.HandleRemovedAsync(placement, settings.Mode, cancellationToken),
                     cancellationToken);
             }
 
@@ -83,6 +100,41 @@ namespace Stowage.Core.Processing {
                 placementsDeleted);
 
             scanState.LastScanAt = timeProvider.GetUtcNow();
+        }
+
+        bool CanUseSnapshot(TransmissionConnection connection, StowageSettings current) {
+            if(connection == current.Transmission) {
+                return true;
+            }
+
+            scanState.TransmissionVersion = null;
+            commandQueue.RequestScan();
+            return false;
+        }
+
+        async Task ProcessCommandsAsync(
+            IReadOnlyList<PlacementCommand> commands,
+            TorrentSnapshot snapshot,
+            StowageSettings settings,
+            CancellationToken cancellationToken) {
+            foreach(PlacementCommand command in commands) {
+                await GuardAsync(
+                    $"command {command.Kind}",
+                    () => placementRepository.FindAsync(command.PlacementId, cancellationToken),
+                    () => commandProcessor.ProcessAsync(command, snapshot, settings, cancellationToken),
+                    cancellationToken);
+            }
+        }
+
+        async Task ResumeRollbacksAsync(CancellationToken cancellationToken) {
+            IReadOnlyList<Placement> placements = await placementRepository.GetByStatusAsync(PlacementStatus.RollingBack, cancellationToken);
+            foreach(Placement placement in placements) {
+                await GuardAsync(
+                    $"rollback {placement.TorrentName}",
+                    () => Task.FromResult<Placement?>(placement),
+                    () => placementProcessor.RollbackAsync(placement, cancellationToken),
+                    cancellationToken);
+            }
         }
 
         async Task<string?> GetVersionAsync(TransmissionConnection connection, CancellationToken cancellationToken) {

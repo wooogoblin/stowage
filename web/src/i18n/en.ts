@@ -136,6 +136,9 @@ const en = {
         seedDays: "Seeding days",
         ratio: "Ratio",
         notUsed: "Empty means not used",
+        daysValue: "after {count} day of seeding | after {count} days of seeding",
+        ratioValue: "at ratio {value}",
+        either: "{days} or {ratio}",
     },
     collision: {
         Fail: "Stop with an error",
@@ -255,6 +258,9 @@ const en = {
     },
     drawer: {
         loading: "Loading…",
+        planRemoved: "This placement plan is no longer available.",
+        torrentRemoved: "Torrent is no longer in Transmission.",
+        rollbackUnavailable: "Rollback unavailable. {reason}",
         queued: "Queued: {command}",
         close: "Close details",
         category: "Category",
@@ -271,6 +277,7 @@ const en = {
     },
     plan: {
         noFiles: "No files in the plan",
+        missing: "Missing",
         skipped: "Skipped: {count}",
         columnPath: "Destination and source",
         columnAction: "Action",
@@ -510,6 +517,13 @@ const en = {
         categoryRemoved: "Category was removed from settings",
         libraryFileChanged: "library file {path} was changed or deleted",
         sourceFileChanged: "source file {path} has changed",
+        cleanupPathsChanged:
+            "the torrent's current download folder or file list differs from the placement",
+        cleanupSnapshotIncomplete:
+            "some Transmission torrents could not be read, so shared files could not be ruled out",
+        cleanupSettingsChanged: "the settings changed during the scan",
+        cleanupTorrentIncomplete:
+            "Transmission is verifying the torrent or reports it as incomplete",
         sharedFile: 'file {path} is used by torrent "{torrent}"',
         actionNoLongerAvailable: 'Action "{action}" is no longer available',
         torrentGoneActionCancelled:

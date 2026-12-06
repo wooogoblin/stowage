@@ -29,7 +29,7 @@ namespace Stowage.Core.Placements {
             }
 
             if(status is PlacementStatus.Done or PlacementStatus.Failed
-                && hasActiveFiles && !placement.SourceRemoved && !isDryRun) {
+                && hasActiveFiles && !isDryRun) {
                 available.Add(PlacementCommandKind.Rollback);
             }
 

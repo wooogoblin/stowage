@@ -1,4 +1,5 @@
 using Moq;
+using Stowage.Core.Execution;
 using Stowage.Core.Journal;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
@@ -95,6 +96,28 @@ namespace Stowage.Core.Tests.Processing {
             await RunAsync(harness);
 
             Assert.That(harness.Queue.FindQueued(placementId), Is.EqualTo(PlacementCommandKind.Approve));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task RunAsync_TransmissionUnavailable_ProcessesLocalRollback_Test(bool interrupted) {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            harness.Transmission
+                .Setup(t => t.GetTorrentsAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
+            if(interrupted) {
+                placement.Status = PlacementStatus.RollingBack;
+            } else {
+                harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Rollback, null));
+            }
+
+            await RunAsync(harness);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.RolledBack));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
         }
 
         [Test]
@@ -228,7 +251,7 @@ namespace Stowage.Core.Tests.Processing {
             harness.AddTorrent(Episode());
             await RunAsync(harness);
             Placement placement = harness.Placements.Items.Single();
-            harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null));
+            harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null, placement.GetPlanVersion()));
 
             await RunAsync(harness);
 
@@ -240,12 +263,141 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         [Test]
+        public async Task RunAsync_SettingsChangeWhileWaitingForTransmission_RejectsOldMoveApproval_Test() {
+            StowageSettings settings = TestSettings.WithCategory(
+                TestSettings.Create(ProcessingMode.Approval), "TV Shows", category => category with { Action = FileAction.Move });
+            ProcessingHarness harness = new(settings);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            await RunAsync(harness);
+            Placement placement = harness.Placements.Items.Single();
+            TaskCompletionSource<TorrentSnapshot> response = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            harness.Transmission
+                .Setup(t => t.GetTorrentsAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
+                .Returns(response.Task);
+
+            Task scan = RunAsync(harness);
+            await harness.SettingsRepository.SaveAsync(
+                TestSettings.WithCategory(settings, "TV Shows", category => category with {
+                    Action = FileAction.Hardlink,
+                    Cleanup = new CleanupPolicy(CleanupKind.Never, null, null)
+                }), CancellationToken.None);
+            harness.Queue.Enqueue(new PlacementCommand(
+                placement.Id, PlacementCommandKind.Approve, null, placement.GetPlanVersion()));
+            response.SetResult(new TorrentSnapshot([torrent], []));
+            await scan;
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(placement.Action, Is.EqualTo(FileAction.Hardlink));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+            harness.Transmission.Verify(
+                t => t.RemoveWithDataAsync(
+                    It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<TorrentSnapshot>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task RunAsync_CleanupChangesDuringFirstApproval_RequiresNewApprovalOfSecondPlan_Test() {
+            StowageSettings settings = TestSettings.WithCategory(
+                TestSettings.Create(ProcessingMode.Approval), "TV Shows", category => category with { Action = FileAction.Copy });
+            ProcessingHarness harness = new(settings);
+            TorrentDto first = Episode();
+            TorrentDto second = Andor();
+            harness.AddTorrent(first);
+            harness.AddTorrent(second);
+            await RunAsync(harness);
+            Placement placed = harness.Placements.Items.Single(p => p.TorrentHash == first.Hash);
+            Placement pending = harness.Placements.Items.Single(p => p.TorrentHash == second.Hash);
+            Guid? oldPlan = pending.GetPlanVersion();
+            harness.Queue.Enqueue(new PlacementCommand(placed.Id, PlacementCommandKind.Approve, null, placed.GetPlanVersion()));
+            harness.Queue.Enqueue(new PlacementCommand(pending.Id, PlacementCommandKind.Approve, null, oldPlan));
+            harness.FileSystem.AfterOperation(nameof(ILibraryFileSystem.CopyAsync), () => {
+                StowageSettings changed = TestSettings.WithCategory(settings, "TV Shows", category => category with {
+                    Cleanup = new CleanupPolicy(CleanupKind.Immediately, null, null)
+                });
+                _ = harness.SettingsRepository.SaveAsync(changed, CancellationToken.None);
+            });
+
+            await RunAsync(harness);
+
+            Assert.That(pending.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(pending.GetPlanVersion(), Is.Not.EqualTo(oldPlan));
+            Assert.That(pending.PlannedCleanup?.Kind, Is.EqualTo(CleanupKind.Immediately));
+            harness.Transmission.Verify(
+                t => t.RemoveWithDataAsync(
+                    It.IsAny<TransmissionConnection>(), second.Id, It.IsAny<TorrentSnapshot>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+        }
+
+        [Test]
+        public async Task RunAsync_ApprovalWhileTorrentIsVerifying_DefersUntilComplete_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Approval);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            await RunAsync(harness);
+            Placement placement = harness.Placements.Items.Single();
+            harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null, placement.GetPlanVersion()));
+            harness.Torrents[0] = torrent with { Status = TorrentStatus.Verifying };
+
+            await RunAsync(harness);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(harness.FileSystem.FileExists(Destination), Is.False);
+            Assert.That(harness.Queue.FindQueued(placement.Id), Is.EqualTo(PlacementCommandKind.Approve));
+            harness.Torrents[0] = torrent;
+
+            await RunAsync(harness);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(harness.Queue.FindQueued(placement.Id), Is.Null);
+        }
+
+        [Test]
+        public async Task RunAsync_VerificationStartsAfterScanSnapshot_DefersApproval_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Approval);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            await RunAsync(harness);
+            Placement placement = harness.Placements.Items.Single();
+            harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null, placement.GetPlanVersion()));
+            harness.Transmission
+                .Setup(t => t.GetTorrentAsync(harness.Settings.Transmission, torrent.Hash, CancellationToken.None))
+                .ReturnsAsync(new TorrentSnapshot([torrent with { Status = TorrentStatus.Verifying }], []));
+
+            await RunAsync(harness);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(harness.FileSystem.FileExists(Destination), Is.False);
+            Assert.That(harness.Queue.FindQueued(placement.Id), Is.EqualTo(PlacementCommandKind.Approve));
+        }
+
+        [Test]
+        public async Task RunAsync_TorrentRenamedAfterPlacement_UpdatesNameAndKeepsRecordedPaths_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            await RunAsync(harness);
+            Placement placement = harness.Placements.Items.Single();
+            string renamed = "Severance.S02E03.Renamed.mkv";
+            harness.Torrents[0] = torrent with {
+                Name = renamed,
+                Files = [torrent.Files.Single() with { Path = renamed }]
+            };
+
+            await RunAsync(harness);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.TorrentName, Is.EqualTo(renamed));
+            Assert.That(placement.Files.Single().Source, Is.EqualTo(Source));
+        }
+
+        [Test]
         public async Task RunAsync_ErrorInCommand_FailsPlacementAndContinues_Test() {
             ProcessingHarness harness = new(ProcessingMode.Approval);
             harness.AddTorrent(Episode());
             await RunAsync(harness);
             Placement placement = harness.Placements.Items.Single();
-            harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null));
+            harness.Queue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null, placement.GetPlanVersion()));
             harness.FileSystem.FailOn("CreateDirectory", "VIDEO/Series/Severance/Season 02", new InvalidOperationException("CreateDirectory failed"));
 
             Assert.DoesNotThrowAsync(() => RunAsync(harness));
@@ -264,7 +416,7 @@ namespace Stowage.Core.Tests.Processing {
                 c => c with { Cleanup = new CleanupPolicy(CleanupKind.Immediately, null, null) });
             ProcessingHarness harness = new(settings);
             harness.Transmission
-                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<TorrentSnapshot>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
             harness.AddTorrent(Episode());
 
@@ -305,11 +457,10 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(harness.Journal.Entries.Single().TorrentName, Is.EqualTo(EpisodeName));
         }
 
-        [TestCase(PlacementStatus.Applying)]
-        [TestCase(PlacementStatus.RollingBack)]
-        public async Task RunAsync_TorrentVanishedDuringProcessing_FailsPlacement_Test(PlacementStatus status) {
+        [Test]
+        public async Task RunAsync_TorrentVanishedDuringApply_FailsPlacement_Test() {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
-            Placement placement = AddExisting(harness, status);
+            Placement placement = AddExisting(harness, PlacementStatus.Applying);
 
             await RunAsync(harness);
 
@@ -365,14 +516,15 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         [Test]
-        public async Task RunAsync_TorrentVanishedButSourceFilesRemain_MarksSourceRemovedWithWarning_Test() {
+        public async Task RunAsync_TorrentVanishedButSourceFilesRemain_RecordsMissingTorrent_Test() {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             Placement placement = AddExisting(harness, PlacementStatus.CleaningSource);
             harness.FileSystem.AddFile(Source, Length);
 
             await RunAsync(harness);
 
-            Assert.That(placement.SourceRemoved, Is.True);
+            Assert.That(placement.SourceRemoved, Is.False);
+            Assert.That(placement.TorrentPresent, Is.False);
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
             Assert.That(
                 harness.Journal.Messages,
@@ -391,7 +543,8 @@ namespace Stowage.Core.Tests.Processing {
             await RunAsync(harness);
 
             Assert.That(placement.Status, Is.EqualTo(status));
-            Assert.That(placement.SourceRemoved, Is.False);
+            Assert.That(placement.TorrentPresent, Is.False);
+            Assert.That(placement.SourceRemoved, Is.EqualTo(status == PlacementStatus.Done));
             Assert.That(harness.Placements.Items, Has.Count.EqualTo(1));
             Assert.That(harness.Journal.Entries, Is.Empty);
         }

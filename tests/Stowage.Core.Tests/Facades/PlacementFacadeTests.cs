@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Stowage.Core.Execution;
 using Stowage.Core.Facades;
 using Stowage.Core.Facades.Models;
 using Stowage.Core.Journal;
@@ -18,13 +20,19 @@ namespace Stowage.Core.Tests.Facades {
         InMemoryPlacementRepository placements = null!;
         InMemoryJournalRepository journal = null!;
         PlacementCommandQueue queue = null!;
+        InMemoryLibraryFileSystem fileSystem = null!;
         StowageSettings settings = null!;
         Guid seriesId;
 
         PlacementFacade CreateFacade(ProcessingMode mode) {
             settings = TestSettings.Create(mode);
             seriesId = TestSettings.Category(settings, "TV Shows").Id;
-            return new PlacementFacade(placements, new InMemorySettingsRepository(settings), journal, queue);
+            return new PlacementFacade(
+                placements,
+                new InMemorySettingsRepository(settings),
+                journal,
+                queue,
+                new PlacementExecutor(fileSystem, placements, NullLogger<PlacementExecutor>.Instance));
         }
 
         [SetUp]
@@ -32,6 +40,7 @@ namespace Stowage.Core.Tests.Facades {
             placements = new InMemoryPlacementRepository();
             journal = new InMemoryJournalRepository();
             queue = new PlacementCommandQueue();
+            fileSystem = new InMemoryLibraryFileSystem();
         }
 
         Placement AddPlacement(PlacementStatus status, Guid? id = null, DateTimeOffset? updatedAt = null) {
@@ -77,7 +86,7 @@ namespace Stowage.Core.Tests.Facades {
         [Test]
         public async Task GetListAsync_Placement_MapsSummaryFields_Test() {
             PlacementFacade facade = CreateFacade(ProcessingMode.Approval);
-            AddPlacement(PlacementStatus.Planned);
+            Placement placement = AddPlacement(PlacementStatus.Planned);
             queue.Enqueue(new PlacementCommand(PlacementId, PlacementCommandKind.Ignore, null));
 
             IReadOnlyList<PlacementSummaryDto> list = await facade.GetListAsync(CancellationToken.None);
@@ -100,7 +109,7 @@ namespace Stowage.Core.Tests.Facades {
                     false,
                     PlacementCommandKind.Ignore,
                     [],
-                    UpdatedAt)));
+                    UpdatedAt) { PlanVersion = placement.GetPlanVersion() }));
             Assert.That(
                 summary.AvailableActions,
                 Is.EqualTo(new[] {
@@ -143,7 +152,10 @@ namespace Stowage.Core.Tests.Facades {
         [Test]
         public async Task GetDetailAsync_Placement_ReturnsFilesSkippedAndJournal_Test() {
             PlacementFacade facade = CreateFacade(ProcessingMode.Approval);
-            AddPlacement(PlacementStatus.Planned);
+            Placement placement = AddPlacement(PlacementStatus.Planned);
+            foreach(PlacementFile file in placement.Files) {
+                fileSystem.AddFile(file.Source, file.Length);
+            }
             JournalEntry mine = new(Guid.NewGuid(), UpdatedAt, JournalLevel.Info, PlacementId, "Severance.S02.1080p.WEB-DL", new LocalizedText(TextCodes.TorrentFound));
             JournalEntry foreign = new(Guid.NewGuid(), UpdatedAt, JournalLevel.Info, Guid.NewGuid(), "Andor.S01E01.1080p.WEB-DL.mkv", new LocalizedText(TextCodes.TorrentFound));
             await journal.AddAsync(mine, CancellationToken.None);
@@ -178,6 +190,27 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(detail.Journal, Is.EqualTo(new[] { mine }));
             Assert.That(detail.QueuedCommand, Is.Null);
             Assert.That(detail.AvailableActions, Is.EqualTo(new[] { PlacementCommandKind.Approve, PlacementCommandKind.AssignCategory, PlacementCommandKind.Ignore }));
+        }
+
+        [Test]
+        public async Task GetDetailAsync_MissingRecordedPaths_KeepsDoneAndExplainsUnavailableRollback_Test() {
+            PlacementFacade facade = CreateFacade(ProcessingMode.Approval);
+            Placement placement = AddPlacement(PlacementStatus.Done);
+            placement.TorrentPresent = false;
+            PlacementFile file = placement.Files.Single(f => f.Order == 0);
+            file.State = PlacementFileState.Installed;
+
+            PlacementDetailDto detail = (await facade.GetDetailAsync(placement.Id, CancellationToken.None))!;
+
+            Assert.That(detail.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(detail.TorrentPresent, Is.False);
+            Assert.That(detail.Files[0].SourceMissing, Is.True);
+            Assert.That(detail.Files[0].DestinationMissing, Is.True);
+            Assert.That(detail.AvailableActions, Does.Not.Contain(PlacementCommandKind.Rollback));
+            Assert.That(detail.RollbackError, Is.EqualTo(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", file.Source))));
+            Assert.ThrowsAsync<StowageValidationException>(() =>
+                facade.EnqueueCommandAsync(placement.Id, PlacementCommandKind.Rollback, null, CancellationToken.None));
+            Assert.That(queue.DequeueAll(), Is.Empty);
         }
 
         [Test]
@@ -260,32 +293,51 @@ namespace Stowage.Core.Tests.Facades {
                 Is.EqualTo(new[] { new PlacementCommand(PlacementId, PlacementCommandKind.AssignCategory, seriesId) }));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void EnqueueCommandAsync_MissingOrStalePlanVersion_RejectsApproval_Test(bool supplyVersion) {
+            PlacementFacade facade = CreateFacade(ProcessingMode.Approval);
+            AddPlacement(PlacementStatus.Planned);
+
+            StowageValidationException? error = Assert.ThrowsAsync<StowageValidationException>(() =>
+                facade.EnqueueCommandAsync(
+                    PlacementId, PlacementCommandKind.Approve, null, CancellationToken.None, supplyVersion ? Guid.NewGuid() : null));
+
+            Assert.That(error!.Errors.Single().Text.Code, Is.EqualTo(TextCodes.PlanChangedApproveAgain));
+            Assert.That(queue.DequeueAll(), Is.Empty);
+        }
+
         [Test]
         public async Task EnqueueApproveAllAsync_ApprovalMode_QueuesOnlyPlannedPlacements_Test() {
             PlacementFacade facade = CreateFacade(ProcessingMode.Approval);
             Guid secondId = new("7a1c0e52-9d3b-4c6e-8f21-5b4a3c2d1e02");
             Guid doneId = new("7a1c0e52-9d3b-4c6e-8f21-5b4a3c2d1e03");
-            AddPlacement(PlacementStatus.Planned);
-            AddPlacement(PlacementStatus.Planned, secondId);
+            Placement first = AddPlacement(PlacementStatus.Planned);
+            Placement second = AddPlacement(PlacementStatus.Planned, secondId);
             AddPlacement(PlacementStatus.Done, doneId);
 
-            int count = await facade.EnqueueApproveAllAsync(CancellationToken.None);
+            Dictionary<Guid, Guid> versions = new() {
+                [first.Id] = first.GetPlanVersion()!.Value,
+                [second.Id] = second.GetPlanVersion()!.Value
+            };
+            int count = await facade.EnqueueApproveAllAsync(versions, CancellationToken.None);
 
             Assert.That(count, Is.EqualTo(2));
             Assert.That(
                 queue.DequeueAll(),
                 Is.EqualTo(new[] {
-                    new PlacementCommand(PlacementId, PlacementCommandKind.Approve, null),
-                    new PlacementCommand(secondId, PlacementCommandKind.Approve, null)
+                    new PlacementCommand(PlacementId, PlacementCommandKind.Approve, null, first.GetPlanVersion()),
+                    new PlacementCommand(secondId, PlacementCommandKind.Approve, null, second.GetPlanVersion())
                 }));
         }
 
         [Test]
         public async Task EnqueueApproveAllAsync_DryRun_QueuesNothing_Test() {
             PlacementFacade facade = CreateFacade(ProcessingMode.DryRun);
-            AddPlacement(PlacementStatus.Planned);
+            Placement placement = AddPlacement(PlacementStatus.Planned);
 
-            int count = await facade.EnqueueApproveAllAsync(CancellationToken.None);
+            int count = await facade.EnqueueApproveAllAsync(
+                new Dictionary<Guid, Guid> { [placement.Id] = placement.GetPlanVersion()!.Value }, CancellationToken.None);
 
             Assert.That(count, Is.EqualTo(0));
             Assert.That(queue.DequeueAll(), Is.Empty);

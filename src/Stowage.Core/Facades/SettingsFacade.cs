@@ -6,7 +6,10 @@ using Stowage.Core.Texts;
 using Stowage.Core.Validation;
 
 namespace Stowage.Core.Facades {
-    public class SettingsFacade(ISettingsRepository settingsRepository, ScanState scanState) {
+    public class SettingsFacade(
+        ISettingsRepository settingsRepository,
+        ScanState scanState,
+        SettingsWriteLock settingsWriteLock) {
         const string RevisionProperty = "revision";
 
         static readonly JsonSerializerOptions ExportOptions = new(StowageJson.Options) { WriteIndented = true };
@@ -25,7 +28,8 @@ namespace Stowage.Core.Facades {
                 throw new StowageValidationException(errors);
             }
 
-            StowageSettings saved = await settingsRepository.SaveAsync(resolved, cancellationToken);
+            StowageSettings saved = await settingsWriteLock.RunAsync(
+                () => settingsRepository.SaveAsync(resolved, cancellationToken), cancellationToken);
             if(saved.Transmission.Url != current.Transmission.Url || saved.Transmission.User != current.Transmission.User) {
                 scanState.TransmissionVersion = null;
             }

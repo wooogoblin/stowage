@@ -18,7 +18,7 @@ namespace Stowage.Core.Tests.Facades {
         public void SetUp() {
             scanState = new ScanState { TransmissionVersion = "4.0.6" };
             repository = new InMemorySettingsRepository(TestSettings.Create(ProcessingMode.DryRun));
-            facade = new SettingsFacade(repository, scanState);
+            facade = new SettingsFacade(repository, scanState, new SettingsWriteLock());
         }
 
         static string Serialize(StowageSettings settings) {
@@ -40,7 +40,7 @@ namespace Stowage.Core.Tests.Facades {
         [Test]
         public async Task GetAsync_NoPassword_ReturnsEmptyPassword_Test() {
             repository = new InMemorySettingsRepository(WithPassword(TestSettings.Create(ProcessingMode.DryRun), ""));
-            facade = new SettingsFacade(repository, scanState);
+            facade = new SettingsFacade(repository, scanState, new SettingsWriteLock());
 
             StowageSettings settings = await facade.GetAsync(CancellationToken.None);
 

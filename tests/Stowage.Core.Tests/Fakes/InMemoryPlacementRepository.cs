@@ -18,6 +18,10 @@ namespace Stowage.Core.Tests.Fakes {
             return Task.FromResult<IReadOnlyList<Placement>>(Items.ToList());
         }
 
+        public Task<IReadOnlyList<Placement>> GetByStatusAsync(PlacementStatus status, CancellationToken cancellationToken) {
+            return Task.FromResult<IReadOnlyList<Placement>>(Items.Where(placement => placement.Status == status).ToList());
+        }
+
         public Task AddAsync(Placement placement, CancellationToken cancellationToken) {
             Items.Add(placement);
             return Task.CompletedTask;

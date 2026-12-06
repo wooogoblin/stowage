@@ -17,10 +17,15 @@ namespace Stowage.Core.Placements {
         public FileAction Action { get; set; }
         public string DestinationRoot { get; set; } = "";
         public bool CoversAllFiles { get; set; }
+        public CleanupPolicy? PlannedCleanup { get; set; }
+        public CollisionPolicy? PlannedCollisionPolicy { get; set; }
+        public bool TorrentPresent { get; set; } = true;
         public bool SourceRemoved { get; set; }
         public List<PlacementFile> Files { get; set; } = [];
         public List<SkippedFile> SkippedFiles { get; set; } = [];
         public DateTimeOffset CreatedAt { get; set; }
         public DateTimeOffset UpdatedAt { get; set; }
+
+        public Guid? GetPlanVersion() => Files.MinBy(f => f.Order)?.Id;
     }
 }

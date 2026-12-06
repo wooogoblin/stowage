@@ -10,6 +10,7 @@ using Stowage.Service.Transmission;
 namespace Stowage.Service.Tests.Transmission {
     [TestFixture]
     public class TransmissionRpcClientTests {
+        const int TorrentId = 12;
         const string JsonRpcVersion = """{"jsonrpc":"2.0","result":{"version":"4.1.0 (a1b2c3d4e5)"},"id":1}""";
         const string LegacyVersion = """{"result":"success","arguments":{"version":"4.0.6 (38c164933e)"}}""";
         const string LegacyUnknownMethod = """{"result":"no method name","arguments":{}}""";
@@ -202,17 +203,32 @@ namespace Stowage.Service.Tests.Transmission {
             Assert.That(handler.Requests.Single().Url, Is.EqualTo("http://nas.local:9091/transmission/rpc"));
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task GetTorrentAsync_TorrentHash_RequestsOnlyThatTorrent_Test(bool jsonRpc) {
+            const string Hash = "9f3c1d2e4b5a69788796a5b4c3d2e1f001122334";
+            state.Dialect = jsonRpc ? new JsonRpcDialect() : new LegacyRpcDialect();
+            handler.Enqueue(HttpStatusCode.OK, jsonRpc ? JsonRpcTorrents : LegacyTorrents);
+
+            TorrentSnapshot snapshot = await client.GetTorrentAsync(connection, Hash, CancellationToken.None);
+
+            JsonElement request = JsonDocument.Parse(handler.Requests.Single().Body).RootElement;
+            JsonElement arguments = request.GetProperty(jsonRpc ? "params" : "arguments");
+            Assert.That(arguments.GetProperty("ids").EnumerateArray().Select(id => id.GetString()), Is.EqualTo(new[] { Hash }));
+            Assert.That(snapshot.Torrents.Single().Hash, Is.EqualTo(Hash));
+        }
+
         [Test]
         public async Task RemoveWithDataAsync_JsonRpc_SendsIdAndDeleteLocalData_Test() {
             state.Dialect = new JsonRpcDialect();
             handler.Enqueue(HttpStatusCode.OK, JsonRpcSuccess);
 
-            await client.RemoveWithDataAsync(connection, 12, CancellationToken.None);
+            await client.RemoveWithDataAsync(connection, TorrentId, new TorrentSnapshot([], []) { SessionId = "verified-session" }, CancellationToken.None);
 
             JsonElement request = JsonDocument.Parse(handler.Requests.Single().Body).RootElement;
             Assert.That(request.GetProperty("method").GetString(), Is.EqualTo("torrent_remove"));
             JsonElement parameters = request.GetProperty("params");
-            Assert.That(parameters.GetProperty("ids").EnumerateArray().Select(i => i.GetInt32()), Is.EqualTo(new[] { 12 }));
+            Assert.That(parameters.GetProperty("ids").EnumerateArray().Select(i => i.GetInt32()), Is.EqualTo(new[] { TorrentId }));
             Assert.That(parameters.GetProperty("delete_local_data").GetBoolean(), Is.True);
         }
 
@@ -221,13 +237,41 @@ namespace Stowage.Service.Tests.Transmission {
             state.Dialect = new LegacyRpcDialect();
             handler.Enqueue(HttpStatusCode.OK, LegacySuccess);
 
-            await client.RemoveWithDataAsync(connection, 12, CancellationToken.None);
+            await client.RemoveWithDataAsync(connection, TorrentId, new TorrentSnapshot([], []) { SessionId = "verified-session" }, CancellationToken.None);
 
             JsonElement request = JsonDocument.Parse(handler.Requests.Single().Body).RootElement;
             Assert.That(request.GetProperty("method").GetString(), Is.EqualTo("torrent-remove"));
             JsonElement arguments = request.GetProperty("arguments");
-            Assert.That(arguments.GetProperty("ids").EnumerateArray().Select(i => i.GetInt32()), Is.EqualTo(new[] { 12 }));
+            Assert.That(arguments.GetProperty("ids").EnumerateArray().Select(i => i.GetInt32()), Is.EqualTo(new[] { TorrentId }));
             Assert.That(arguments.GetProperty("delete-local-data").GetBoolean(), Is.True);
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task RemoveWithDataAsync_SessionChangedSinceSnapshot_DoesNotResend_Test(bool jsonRpc) {
+            state.Dialect = jsonRpc ? new JsonRpcDialect() : new LegacyRpcDialect();
+            state.SessionId = "verified-session";
+            handler.Enqueue(HttpStatusCode.OK, jsonRpc ? JsonRpcTorrents : LegacyTorrents);
+            TorrentSnapshot snapshot = await client.GetTorrentsAsync(connection, CancellationToken.None);
+            state.SessionId = "new-session";
+            handler.Enqueue(HttpStatusCode.Conflict, "", "new-session");
+
+            TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
+                () => client.RemoveWithDataAsync(connection, TorrentId, snapshot, CancellationToken.None));
+
+            Assert.That(exception!.Text.Code, Is.EqualTo(TextCodes.TransmissionSessionRejected));
+            Assert.That(handler.Requests, Has.Count.EqualTo(2));
+            Assert.That(handler.Requests.Last().SessionId, Is.EqualTo("verified-session"));
+            Assert.That(state.SessionId, Is.EqualTo("new-session"));
+        }
+
+        [Test]
+        public void RemoveWithDataAsync_SnapshotHasNoSession_DoesNotSendRequest_Test() {
+            TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
+                () => client.RemoveWithDataAsync(connection, TorrentId, new TorrentSnapshot([], []), CancellationToken.None));
+
+            Assert.That(exception!.Text.Code, Is.EqualTo(TextCodes.TransmissionSessionRejected));
+            Assert.That(handler.Requests, Is.Empty);
         }
 
         [Test]
@@ -236,7 +280,7 @@ namespace Stowage.Service.Tests.Transmission {
             handler.Enqueue(HttpStatusCode.OK, """{"result":"torrent not found","arguments":{}}""");
 
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
-                () => client.RemoveWithDataAsync(connection, 12, CancellationToken.None));
+                () => client.RemoveWithDataAsync(connection, TorrentId, new TorrentSnapshot([], []) { SessionId = "verified-session" }, CancellationToken.None));
 
             Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionRejected, ("error", "torrent not found"))));
         }

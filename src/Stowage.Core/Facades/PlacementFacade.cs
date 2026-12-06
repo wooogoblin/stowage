@@ -1,3 +1,4 @@
+using Stowage.Core.Execution;
 using Stowage.Core.Facades.Models;
 using Stowage.Core.Journal;
 using Stowage.Core.Placements;
@@ -11,7 +12,8 @@ namespace Stowage.Core.Facades {
         IPlacementRepository placementRepository,
         ISettingsRepository settingsRepository,
         IJournalRepository journalRepository,
-        PlacementCommandQueue commandQueue) {
+        PlacementCommandQueue commandQueue,
+        PlacementExecutor executor) {
         const int JournalLimit = 200;
 
         public async Task<IReadOnlyList<PlacementSummaryDto>> GetListAsync(CancellationToken cancellationToken) {
@@ -19,7 +21,7 @@ namespace Stowage.Core.Facades {
             IReadOnlyList<Placement> placements = await placementRepository.GetAllAsync(cancellationToken);
             return placements
                 .OrderByDescending(p => p.UpdatedAt)
-                .Select(p => ToSummary(p, settings))
+                .Select(p => ToSummary(p, settings, includeRollback: !p.SourceRemoved))
                 .ToList();
         }
 
@@ -33,15 +35,36 @@ namespace Stowage.Core.Facades {
             IReadOnlyList<JournalEntry> journal = await journalRepository.GetAsync(
                 new JournalFilter(id, null, null, JournalLimit),
                 cancellationToken);
-            return new PlacementDetailDto(ToSummary(placement, settings)) {
+            PlacementSummaryDto summary = ToSummary(placement, settings);
+            bool canRollback = summary.AvailableActions.Contains(PlacementCommandKind.Rollback);
+            LocalizedText? rollbackError = null;
+            List<PlacementFileDto> files = [];
+            foreach(PlacementFile file in placement.Files.OrderBy(f => f.Order)) {
+                cancellationToken.ThrowIfCancellationRequested();
+                (bool sourceMissing, bool destinationMissing, LocalizedText? error) =
+                    executor.InspectFile(file, canRollback && rollbackError == null);
+                rollbackError ??= error;
+                files.Add(new PlacementFileDto(file.Source, file.Destination, file.Action, file.Length, file.State) {
+                    SourceMissing = sourceMissing,
+                    DestinationMissing = destinationMissing
+                });
+            }
+
+            if(rollbackError != null) {
+                summary = summary with {
+                    AvailableActions = summary.AvailableActions.Where(kind => kind != PlacementCommandKind.Rollback).ToList()
+                };
+            }
+
+            return new PlacementDetailDto(summary) {
                 Action = placement.Action,
                 CoversAllFiles = placement.CoversAllFiles,
-                Files = placement.Files
-                    .OrderBy(f => f.Order)
-                    .Select(f => new PlacementFileDto(f.Source, f.Destination, f.Action, f.Length, f.State))
-                    .ToList(),
+                Files = files,
                 SkippedFiles = placement.SkippedFiles,
-                Journal = journal
+                Journal = journal,
+                TorrentPresent = placement.TorrentPresent,
+                PlannedCleanup = placement.PlannedCleanup,
+                RollbackError = rollbackError
             };
         }
 
@@ -49,7 +72,8 @@ namespace Stowage.Core.Facades {
             Guid id,
             PlacementCommandKind kind,
             Guid? categoryId,
-            CancellationToken cancellationToken) {
+            CancellationToken cancellationToken,
+            Guid? planVersion = null) {
             Placement? placement = await placementRepository.FindAsync(id, cancellationToken);
             if(placement == null) {
                 return false;
@@ -70,25 +94,44 @@ namespace Stowage.Core.Facades {
                 throw new StowageValidationException([new ValidationError("categoryId", new LocalizedText(TextCodes.CategoryNotFound))]);
             }
 
-            commandQueue.Enqueue(new PlacementCommand(id, kind, categoryId));
+            if(kind == PlacementCommandKind.Rollback && GetRollbackError(placement) is { } rollbackError) {
+                throw new StowageValidationException([new ValidationError("kind", rollbackError)]);
+            }
+
+            if(kind == PlacementCommandKind.Approve && (planVersion == null || planVersion != placement.GetPlanVersion())) {
+                throw new StowageValidationException([
+                    new ValidationError("planVersion", new LocalizedText(TextCodes.PlanChangedApproveAgain))
+                ]);
+            }
+
+            commandQueue.Enqueue(new PlacementCommand(id, kind, categoryId, planVersion));
             return true;
         }
 
-        public async Task<int> EnqueueApproveAllAsync(CancellationToken cancellationToken) {
+        public async Task<int> EnqueueApproveAllAsync(
+            IReadOnlyDictionary<Guid, Guid> planVersions,
+            CancellationToken cancellationToken) {
             StowageSettings settings = await settingsRepository.GetAsync(cancellationToken);
             IReadOnlyList<Placement> placements = await placementRepository.GetAllAsync(cancellationToken);
             int count = 0;
             foreach(Placement placement in placements) {
-                if(PlacementActions.GetAvailable(placement, settings.Mode).Contains(PlacementCommandKind.Approve)) {
-                    commandQueue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null));
-                    count++;
+                if(!PlacementActions.GetAvailable(placement, settings.Mode).Contains(PlacementCommandKind.Approve)) {
+                    continue;
                 }
+
+                Guid? version = placement.GetPlanVersion();
+                if(!planVersions.TryGetValue(placement.Id, out Guid reviewed) || reviewed != version) {
+                    continue;
+                }
+
+                commandQueue.Enqueue(new PlacementCommand(placement.Id, PlacementCommandKind.Approve, null, reviewed));
+                count++;
             }
 
             return count;
         }
 
-        PlacementSummaryDto ToSummary(Placement placement, StowageSettings settings) {
+        PlacementSummaryDto ToSummary(Placement placement, StowageSettings settings, bool includeRollback = true) {
             return new PlacementSummaryDto(
                 placement.Id,
                 placement.TorrentName,
@@ -103,8 +146,23 @@ namespace Stowage.Core.Facades {
                 placement.SkippedFiles.Count,
                 placement.SourceRemoved,
                 commandQueue.FindQueued(placement.Id),
-                PlacementActions.GetAvailable(placement, settings.Mode).OrderBy(k => k).ToList(),
-                placement.UpdatedAt);
+                PlacementActions.GetAvailable(placement, settings.Mode)
+                    .Where(kind => includeRollback || kind != PlacementCommandKind.Rollback)
+                    .OrderBy(k => k)
+                    .ToList(),
+                placement.UpdatedAt) {
+                PlanVersion = placement.Status == PlacementStatus.Planned ? placement.GetPlanVersion() : null
+            };
         }
+
+        LocalizedText? GetRollbackError(Placement placement) {
+            try {
+                executor.ValidateRollback(placement);
+                return null;
+            } catch(PlacementException ex) {
+                return ex.Text;
+            }
+        }
+
     }
 }

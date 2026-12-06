@@ -2,6 +2,17 @@
     <div v-if="placements.detailLoading && !detail" class="q-pa-md text-grey-7">
         {{ t("drawer.loading") }}
     </div>
+    <div v-else-if="placements.detailMissing" class="q-pa-md row items-start no-wrap">
+        <div class="col" role="status">{{ t("drawer.planRemoved") }}</div>
+        <q-btn
+            flat
+            round
+            dense
+            icon="sym_o_close"
+            :aria-label="t('drawer.close')"
+            @click="$emit('close')"
+        />
+    </div>
     <div v-else-if="detail" class="column no-wrap full-height">
         <div class="q-pa-md row items-start no-wrap">
             <div class="col">
@@ -28,6 +39,13 @@
         </div>
         <div class="q-px-md q-pb-sm">
             <div class="text-body2">{{ localize(detail.reason) }}</div>
+            <div v-if="detail.status === 'Planned'" class="text-caption q-mt-xs">
+                {{ t(`fileAction.${detail.action}.title`) }}
+                <span v-if="cleanupText"> · {{ t("cleanup.label") }} · {{ cleanupText }}</span>
+            </div>
+            <div v-if="detail.torrentPresent === false" class="text-caption q-mt-xs">
+                {{ t("drawer.torrentRemoved") }}
+            </div>
             <div v-if="detail.destinationRoot" class="text-caption mono wrap-path q-mt-xs">
                 {{ detail.destinationRoot }}
             </div>
@@ -38,6 +56,18 @@
                 class="bg-negative text-white q-mt-sm"
             >
                 {{ localize(detail.error) }}
+            </q-banner>
+            <q-banner
+                v-if="detail.rollbackError"
+                dense
+                rounded
+                class="bg-warning text-black q-mt-sm"
+            >
+                {{
+                    t("drawer.rollbackUnavailable", {
+                        reason: localize(detail.rollbackError),
+                    })
+                }}
             </q-banner>
         </div>
         <div class="q-px-md q-pb-md">
@@ -173,6 +203,27 @@ const previewErrorText = computed(() =>
 );
 
 const detail = computed(() => placements.detail);
+const cleanupText = computed(() => {
+    if (detail.value?.action === "Move") {
+        return t("cleanup.Immediately");
+    }
+    const policy = detail.value?.plannedCleanup;
+    if (!policy) {
+        return null;
+    }
+    if (policy.kind !== "AfterThreshold") {
+        return t(`cleanup.${policy.kind}`);
+    }
+    const days =
+        policy.seedDays && policy.seedDays > 0
+            ? t("cleanup.daysValue", { count: policy.seedDays })
+            : "";
+    const ratio =
+        policy.ratio && policy.ratio > 0 ? t("cleanup.ratioValue", { value: policy.ratio }) : "";
+    return days && ratio
+        ? t("cleanup.either", { days, ratio })
+        : days || ratio || t("cleanup.Never");
+});
 const canAssign = computed(() => !!detail.value?.availableActions.includes("AssignCategory"));
 const buttonActions = computed(
     () => detail.value?.availableActions.filter(kind => kind !== "AssignCategory") ?? []
@@ -250,6 +301,6 @@ function run(kind: PlacementCommandKind): void {
         }).onOk(() => void placements.sendCommand(current.id, kind));
         return;
     }
-    void placements.sendCommand(current.id, kind);
+    void placements.sendCommand(current.id, kind, undefined, current.planVersion ?? undefined);
 }
 </script>

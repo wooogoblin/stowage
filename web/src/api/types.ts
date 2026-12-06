@@ -192,6 +192,7 @@ export interface PlacementSummaryDto {
     queuedCommand: PlacementCommandKind | null;
     availableActions: PlacementCommandKind[];
     updatedAt: string;
+    planVersion?: string | null;
 }
 
 export interface PlacementFileDto {
@@ -200,6 +201,8 @@ export interface PlacementFileDto {
     action: FileAction;
     length: number;
     state: PlacementFileState;
+    sourceMissing?: boolean;
+    destinationMissing?: boolean;
 }
 
 export interface PlacementDetailDto extends PlacementSummaryDto {
@@ -208,11 +211,15 @@ export interface PlacementDetailDto extends PlacementSummaryDto {
     files: PlacementFileDto[];
     skippedFiles: SkippedFile[];
     journal: JournalEntry[];
+    torrentPresent?: boolean;
+    plannedCleanup?: CleanupPolicy | null;
+    rollbackError?: LocalizedTextDto | null;
 }
 
 export interface PlacementCommandRequest {
     kind: PlacementCommandKind;
     categoryId?: string;
+    planVersion?: string;
 }
 
 export interface PreviewRequest {

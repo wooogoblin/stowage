@@ -53,35 +53,30 @@ namespace Stowage.Core.Execution {
         }
 
         public async Task RollbackAsync(Placement placement, CancellationToken cancellationToken) {
-            if(placement.SourceRemoved) {
-                throw new PlacementException(new LocalizedText(TextCodes.RollbackSourceRemoved));
-            }
-
-            List<PlacementFile> active = placement.Files
-                .Where(f => f.State is PlacementFileState.Staged or PlacementFileState.Installed)
+            List<PlacementFile> active = ActiveFiles(placement)
                 .OrderByDescending(f => f.Order)
                 .ToList();
-            foreach(PlacementFile file in active) {
-                try {
-                    FileFingerprint? source = fileSystem.GetFingerprint(file.Source);
-                    if(source == null || source != file.SourceFingerprint) {
-                        throw new PlacementException(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", file.Source)));
-                    }
-
-                    VerifyRollbackDestination(file);
-                } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
-                    throw FileSystemError(file.Destination, ex);
-                }
-            }
+            ValidateRollback(placement);
 
             foreach(PlacementFile file in active) {
                 cancellationToken.ThrowIfCancellationRequested();
                 try {
-                    VerifyRollbackDestination(file);
-                    fileSystem.DeleteFile(file.Destination);
+                    if(VerifyRollbackDestination(file.Destination, file.ResultFingerprint)) {
+                        VerifyRollbackSource(file);
+                        fileSystem.DeleteFile(file.Destination);
+                    }
                     string temp = TempPath(file);
-                    if(fileSystem.FileExists(temp)) {
+                    if(VerifyRollbackDestination(temp, file.ResultFingerprint)) {
+                        VerifyRollbackSource(file);
                         fileSystem.DeleteFile(temp);
+                    }
+
+                    if(file.State == PlacementFileState.Staged) {
+                        string scratch = RebuildPath(file);
+                        if(fileSystem.FileExists(scratch)) {
+                            VerifyRollbackSource(file);
+                            fileSystem.DeleteFile(scratch);
+                        }
                     }
                 } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
                     throw FileSystemError(file.Destination, ex);
@@ -101,16 +96,91 @@ namespace Stowage.Core.Execution {
             }
         }
 
+        public void ValidateRollback(Placement placement) {
+            foreach(PlacementFile file in ActiveFiles(placement)) {
+                try {
+                    VerifyRollbackSource(file);
+                    VerifyRollbackDestination(file.Destination, file.ResultFingerprint);
+                    VerifyRollbackDestination(TempPath(file), file.ResultFingerprint);
+                } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                    throw FileSystemError(file.Destination, ex);
+                }
+            }
+        }
+
+        public (bool SourceMissing, bool DestinationMissing, LocalizedText? RollbackError) InspectFile(
+            PlacementFile file,
+            bool inspectRollback) {
+            bool installed = file.State == PlacementFileState.Installed;
+            if(!inspectRollback || file.State is not (PlacementFileState.Staged or PlacementFileState.Installed)) {
+                return (IsMissing(file.Source), installed && IsMissing(file.Destination), null);
+            }
+
+            (FileFingerprint? source, LocalizedText? sourceError) = InspectFingerprint(file.Source);
+            (FileFingerprint? destination, LocalizedText? destinationError) = InspectFingerprint(file.Destination);
+            LocalizedText? error = sourceError ?? destinationError;
+            if(error == null) {
+                try {
+                    VerifyRollbackSource(file, source);
+                    VerifyRollbackDestination(file.Destination, file.ResultFingerprint, destination);
+                    VerifyRollbackDestination(TempPath(file), file.ResultFingerprint);
+                } catch(PlacementException ex) {
+                    error = ex.Text;
+                } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                    error = FileSystemError(TempPath(file), ex).Text;
+                }
+            }
+
+            return (sourceError == null && source == null, installed && destinationError == null && destination == null, error);
+        }
+
+        (FileFingerprint? Fingerprint, LocalizedText? Error) InspectFingerprint(string path) {
+            try {
+                return (fileSystem.GetFingerprint(path), null);
+            } catch(PlacementException ex) {
+                return (null, ex.Text);
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                return (null, FileSystemError(path, ex).Text);
+            }
+        }
+
+        bool IsMissing(string path) {
+            try {
+                return !fileSystem.FileExists(path);
+            } catch(Exception ex) when(ex is PlacementException or IOException or UnauthorizedAccessException) {
+                return false;
+            }
+        }
+
+        static IEnumerable<PlacementFile> ActiveFiles(Placement placement) {
+            return placement.Files.Where(f => f.State is PlacementFileState.Staged or PlacementFileState.Installed);
+        }
+
         static PlacementException FileSystemError(string path, Exception exception) {
             return new PlacementException(
                 new LocalizedText(TextCodes.FileSystemError, ("path", path), ("error", exception.Message)));
         }
 
-        void VerifyRollbackDestination(PlacementFile file) {
-            FileFingerprint? destination = fileSystem.GetFingerprint(file.Destination);
-            if(destination != null && destination != file.ResultFingerprint) {
-                throw new PlacementException(new LocalizedText(TextCodes.RollbackDestinationChanged, ("path", file.Destination)));
+        void VerifyRollbackSource(PlacementFile file) {
+            VerifyRollbackSource(file, fileSystem.GetFingerprint(file.Source));
+        }
+
+        static void VerifyRollbackSource(PlacementFile file, FileFingerprint? source) {
+            if(source == null || source != file.SourceFingerprint) {
+                throw new PlacementException(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", file.Source)));
             }
+        }
+
+        bool VerifyRollbackDestination(string path, FileFingerprint? expected) {
+            return VerifyRollbackDestination(path, expected, fileSystem.GetFingerprint(path));
+        }
+
+        static bool VerifyRollbackDestination(string path, FileFingerprint? expected, FileFingerprint? destination) {
+            if(destination != null && destination != expected) {
+                throw new PlacementException(new LocalizedText(TextCodes.RollbackDestinationChanged, ("path", path)));
+            }
+
+            return destination != null;
         }
 
         void VerifyInstalled(PlacementFile file) {
@@ -150,21 +220,14 @@ namespace Stowage.Core.Execution {
                 fileSystem.DeleteFile(temp);
             }
 
-            if(file.Action == FileAction.Copy) {
-                await fileSystem.CopyAsync(file.Source, temp, cancellationToken);
-            } else {
-                fileSystem.CreateHardLink(file.Source, temp);
-            }
-
-            FileFingerprint? sourceAfter = fileSystem.GetFingerprint(file.Source);
-            FileFingerprint? staged = fileSystem.GetFingerprint(temp);
-            if(sourceAfter != sourceBefore || staged != sourceAfter) {
+            await CreateStagingFileAsync(file, temp, cancellationToken);
+            if(fileSystem.GetFingerprint(file.Source) != sourceBefore || fileSystem.GetFingerprint(temp) != sourceBefore) {
                 fileSystem.DeleteFile(temp);
                 throw new PlacementException(new LocalizedText(TextCodes.SourceChangedDuringApply, ("path", file.Source)));
             }
 
-            file.SourceFingerprint = sourceAfter;
-            file.ResultFingerprint = staged;
+            file.SourceFingerprint = sourceBefore;
+            file.ResultFingerprint = sourceBefore;
             file.State = PlacementFileState.Staged;
             await repository.SaveFileAsync(file, cancellationToken);
 
@@ -174,11 +237,21 @@ namespace Stowage.Core.Execution {
             return true;
         }
 
+        async Task CreateStagingFileAsync(PlacementFile file, string temp, CancellationToken cancellationToken) {
+            if(file.Action == FileAction.Copy) {
+                await fileSystem.CopyAsync(file.Source, temp, cancellationToken);
+            } else {
+                fileSystem.CreateHardLink(file.Source, temp);
+            }
+        }
+
         async Task ResumeStagedAsync(PlacementFile file, CancellationToken cancellationToken) {
             string temp = TempPath(file);
             FileFingerprint? stagedNow = fileSystem.GetFingerprint(temp);
             FileFingerprint? destination = fileSystem.GetFingerprint(file.Destination);
-            if(stagedNow != null && stagedNow == file.ResultFingerprint) {
+            if(stagedNow == null && destination == null) {
+                await RebuildStagedAsync(file, cancellationToken);
+            } else if(stagedNow != null && stagedNow == file.ResultFingerprint) {
                 if(destination == null) {
                     fileSystem.MoveNoReplace(temp, file.Destination);
                 } else if(destination == file.ResultFingerprint) {
@@ -192,6 +265,29 @@ namespace Stowage.Core.Execution {
 
             file.State = PlacementFileState.Installed;
             await repository.SaveFileAsync(file, cancellationToken);
+        }
+
+        async Task RebuildStagedAsync(PlacementFile file, CancellationToken cancellationToken) {
+            string scratch = RebuildPath(file);
+            FileFingerprint? staged = fileSystem.GetFingerprint(scratch);
+            if(staged == null || staged != file.ResultFingerprint) {
+                if(file.SourceFingerprint is not { } expected || expected != file.ResultFingerprint
+                    || expected != fileSystem.GetFingerprint(file.Source)) {
+                    throw new PlacementException(new LocalizedText(TextCodes.StagedLost, ("path", file.Destination)));
+                }
+
+                fileSystem.CreateDirectory(DirectoryOf(file.Destination));
+                if(staged != null) {
+                    fileSystem.DeleteFile(scratch);
+                }
+
+                await CreateStagingFileAsync(file, scratch, cancellationToken);
+                if(fileSystem.GetFingerprint(scratch) != expected) {
+                    throw new PlacementException(new LocalizedText(TextCodes.SourceChangedDuringApply, ("path", file.Source)));
+                }
+            }
+
+            fileSystem.MoveNoReplace(scratch, file.Destination);
         }
 
         string FindFreeDestination(Placement placement, string destination) {
@@ -209,6 +305,10 @@ namespace Stowage.Core.Execution {
 
         static string TempPath(PlacementFile file) {
             return $"{DirectoryOf(file.Destination)}/.stowage-{file.Id:N}.part";
+        }
+
+        static string RebuildPath(PlacementFile file) {
+            return TempPath(file) + ".rebuild";
         }
 
         static string DirectoryOf(string path) {

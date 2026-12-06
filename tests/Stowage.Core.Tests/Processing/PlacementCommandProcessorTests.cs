@@ -71,6 +71,51 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         [Test]
+        public async Task ProcessAsync_ApproveMoveChangedToHardlinkWithNeverCleanup_RequiresNewApproval_Test() {
+            StowageSettings moving = TestSettings.WithCategory(
+                TestSettings.Create(ProcessingMode.Approval), "TV Shows", c => c with { Action = FileAction.Move });
+            ProcessingHarness harness = new(moving);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            Guid? originalPlan = placement.GetPlanVersion();
+            StowageSettings linking = TestSettings.WithCategory(moving, "TV Shows", c => c with {
+                Action = FileAction.Hardlink,
+                Cleanup = new CleanupPolicy(CleanupKind.Never, null, null)
+            });
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve, settings: linking);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(placement.Action, Is.EqualTo(FileAction.Hardlink));
+            Assert.That(placement.GetPlanVersion(), Is.Not.EqualTo(originalPlan));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve, settings: linking);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source, Destination }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_ApprovalOfOlderVersionAfterCleanupPolicyChange_DoesNotApply_Test() {
+            TorrentDto torrent = Episode();
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, torrent);
+            PlacementCommand approval = new(placement.Id, PlacementCommandKind.Approve, null, placement.GetPlanVersion());
+            StowageSettings changed = TestSettings.WithCategory(
+                harness.Settings, "TV Shows", c => c with { Cleanup = new CleanupPolicy(CleanupKind.Immediately, null, null) });
+            changed = await harness.SettingsRepository.SaveAsync(changed, CancellationToken.None);
+            await harness.ProcessAsync(torrent, placement, changed);
+
+            await harness.CommandProcessor.ProcessAsync(approval, new TorrentSnapshot([torrent], []), changed, CancellationToken.None);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(placement.GetPlanVersion(), Is.Not.EqualTo(approval.PlanVersion));
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Plan has changed, approve it again"));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+        }
+
+        [Test]
         public async Task ProcessAsync_ApproveInDryRun_IsRejectedAsUnavailable_Test() {
             (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.DryRun, Episode());
 
@@ -104,7 +149,7 @@ namespace Stowage.Core.Tests.Processing {
 
             Assert.DoesNotThrowAsync(() => harness.CommandProcessor.ProcessAsync(
                 new PlacementCommand(Guid.NewGuid(), PlacementCommandKind.Approve, null),
-                [],
+                new TorrentSnapshot([], []),
                 harness.Settings,
                 CancellationToken.None));
 
@@ -235,6 +280,21 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.Files.Single().State, Is.EqualTo(PlacementFileState.RolledBack));
             Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
             Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Rolled back"));
+        }
+
+        [Test]
+        public async Task ProcessAsync_RollbackAfterTorrentRemoval_KeepsIntactDownload_Test() {
+            (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Approve);
+            harness.Torrents.Clear();
+            await harness.ScanProcessor.RunAsync(CancellationToken.None);
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Rollback);
+
+            Assert.That(placement.TorrentPresent, Is.False);
+            Assert.That(placement.SourceRemoved, Is.False);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.RolledBack));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
         }
 
         [Test]

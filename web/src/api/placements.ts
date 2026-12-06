@@ -3,8 +3,10 @@ import type { PlacementCommandRequest, PlacementDetailDto, PlacementSummaryDto }
 
 export const placementsApi = {
     list: () => get<PlacementSummaryDto[]>("/api/placements"),
-    get: (id: string) => get<PlacementDetailDto>(`/api/placements/${id}`),
+    get: (id: string, signal?: AbortSignal) =>
+        get<PlacementDetailDto>(`/api/placements/${id}`, signal),
     command: (id: string, request: PlacementCommandRequest) =>
         post(`/api/placements/${id}/commands`, request),
-    approveAll: () => post<{ count: number }>("/api/placements/approve-all"),
+    approveAll: (planVersions: Record<string, string>) =>
+        post<{ count: number }>("/api/placements/approve-all", planVersions),
 };

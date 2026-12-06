@@ -56,6 +56,10 @@ namespace Stowage.Core.Texts {
             [TextCodes.LibraryFileChanged] = "library file {path} was changed or deleted",
             [TextCodes.SourceFileChanged] = "source file {path} has changed",
             [TextCodes.SharedFile] = "file {path} is used by torrent \"{torrent}\"",
+            [TextCodes.CleanupPathsChanged] = "the torrent's current download folder or file list differs from the placement",
+            [TextCodes.CleanupSnapshotIncomplete] = "some Transmission torrents could not be read, so shared files could not be ruled out",
+            [TextCodes.CleanupSettingsChanged] = "the settings changed during the scan",
+            [TextCodes.CleanupTorrentIncomplete] = "Transmission is verifying the torrent or reports it as incomplete",
 
             [TextCodes.ActionNoLongerAvailable] = "Action \"{action}\" is no longer available",
             [TextCodes.TorrentGoneActionCancelled] = "Torrent is no longer in Transmission, action \"{action}\" cancelled",

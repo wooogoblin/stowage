@@ -19,18 +19,30 @@ namespace Stowage.Service.Transmission {
         static readonly LegacyRpcDialect Legacy = new();
 
         public Task<TorrentSnapshot> GetTorrentsAsync(TransmissionConnection connection, CancellationToken cancellationToken) {
+            return GetTorrentsAsync(connection, null, cancellationToken);
+        }
+
+        public Task<TorrentSnapshot> GetTorrentAsync(
+            TransmissionConnection connection, string torrentHash, CancellationToken cancellationToken) {
+            return GetTorrentsAsync(connection, torrentHash, cancellationToken);
+        }
+
+        Task<TorrentSnapshot> GetTorrentsAsync(
+            TransmissionConnection connection, string? torrentHash, CancellationToken cancellationToken) {
             return ExecuteAsync(
                 connection,
                 async dialect => {
-                    JsonElement payload = dialect.ReadPayload(
-                        await SendAsync(connection, dialect.BuildGetTorrentsRequest(), cancellationToken));
+                    (HttpResponseMessage message, string? sessionId) =
+                        await SendRawAsync(connection, dialect.BuildGetTorrentsRequest(torrentHash), cancellationToken);
+                    using HttpResponseMessage response = message;
+                    JsonElement payload = dialect.ReadPayload(await ReadResponseAsync(response, cancellationToken));
                     if(payload.ValueKind != JsonValueKind.Object
                         || !payload.TryGetProperty("torrents", out JsonElement torrents)
                         || torrents.ValueKind != JsonValueKind.Array) {
                         throw new TransmissionException(new LocalizedText(TextCodes.TransmissionInvalidResponse), null);
                     }
 
-                    return ReadTorrents(torrents, dialect.Fields);
+                    return ReadTorrents(torrents, dialect.Fields) with { SessionId = sessionId };
                 },
                 cancellationToken);
         }
@@ -38,11 +50,17 @@ namespace Stowage.Service.Transmission {
         public Task RemoveWithDataAsync(
             TransmissionConnection connection,
             int torrentId,
+            TorrentSnapshot verifiedSnapshot,
             CancellationToken cancellationToken) {
+            if(string.IsNullOrEmpty(verifiedSnapshot.SessionId)) {
+                throw new TransmissionException(new LocalizedText(TextCodes.TransmissionSessionRejected), null);
+            }
+
             return ExecuteAsync(
                 connection,
                 async dialect => {
-                    dialect.ReadPayload(await SendAsync(connection, dialect.BuildRemoveRequest(torrentId), cancellationToken));
+                    dialect.ReadPayload(await SendAsync(
+                        connection, dialect.BuildRemoveRequest(torrentId), cancellationToken, verifiedSnapshot));
                     return true;
                 },
                 cancellationToken);
@@ -87,7 +105,8 @@ namespace Stowage.Service.Transmission {
         async Task<ITransmissionRpcDialect> DetectDialectAsync(
             TransmissionConnection connection,
             CancellationToken cancellationToken) {
-            using HttpResponseMessage response = await SendRawAsync(connection, JsonRpc.BuildSessionRequest(), cancellationToken);
+            (HttpResponseMessage message, _) = await SendRawAsync(connection, JsonRpc.BuildSessionRequest(), cancellationToken);
+            using HttpResponseMessage response = message;
             if(response.StatusCode == HttpStatusCode.BadRequest) {
                 return Legacy;
             }
@@ -97,17 +116,24 @@ namespace Stowage.Service.Transmission {
             return isJsonRpc ? JsonRpc : Legacy;
         }
 
-        async Task<JsonElement> SendAsync(TransmissionConnection connection, string body, CancellationToken cancellationToken) {
-            using HttpResponseMessage response = await SendRawAsync(connection, body, cancellationToken);
+        async Task<JsonElement> SendAsync(
+            TransmissionConnection connection,
+            string body,
+            CancellationToken cancellationToken,
+            TorrentSnapshot? verifiedSnapshot = null) {
+            (HttpResponseMessage message, _) = await SendRawAsync(connection, body, cancellationToken, verifiedSnapshot);
+            using HttpResponseMessage response = message;
             return await ReadResponseAsync(response, cancellationToken);
         }
 
-        async Task<HttpResponseMessage> SendRawAsync(
+        async Task<(HttpResponseMessage Response, string? SessionId)> SendRawAsync(
             TransmissionConnection connection,
             string body,
-            CancellationToken cancellationToken) {
+            CancellationToken cancellationToken,
+            TorrentSnapshot? verifiedSnapshot = null) {
             for(int attempt = 0; ; attempt++) {
-                using HttpRequestMessage request = CreateRequest(connection, body);
+                string? requestSessionId = verifiedSnapshot == null ? state.SessionId : verifiedSnapshot.SessionId;
+                using HttpRequestMessage request = CreateRequest(connection, body, requestSessionId);
                 HttpResponseMessage response;
                 try {
                     response = await httpClient.SendAsync(request, cancellationToken);
@@ -118,7 +144,7 @@ namespace Stowage.Service.Transmission {
                 }
 
                 if(response.StatusCode != HttpStatusCode.Conflict) {
-                    return response;
+                    return (response, requestSessionId);
                 }
 
                 string? sessionId = response.Headers.TryGetValues(SessionIdHeader, out IEnumerable<string>? values)
@@ -130,10 +156,13 @@ namespace Stowage.Service.Transmission {
                 }
 
                 state.SessionId = sessionId;
+                if(verifiedSnapshot != null) {
+                    throw new TransmissionException(new LocalizedText(TextCodes.TransmissionSessionRejected), null);
+                }
             }
         }
 
-        HttpRequestMessage CreateRequest(TransmissionConnection connection, string body) {
+        static HttpRequestMessage CreateRequest(TransmissionConnection connection, string body, string? sessionId) {
             HttpRequestMessage request = new(HttpMethod.Post, connection.Url) {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
@@ -143,7 +172,6 @@ namespace Stowage.Service.Transmission {
                 request.Headers.Authorization = new AuthenticationHeaderValue("Basic", credentials);
             }
 
-            string? sessionId = state.SessionId;
             if(sessionId != null) {
                 request.Headers.Add(SessionIdHeader, sessionId);
             }

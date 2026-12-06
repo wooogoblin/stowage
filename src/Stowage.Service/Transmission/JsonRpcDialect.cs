@@ -29,11 +29,16 @@ namespace Stowage.Service.Transmission {
             });
         }
 
-        public string BuildGetTorrentsRequest() {
+        public string BuildGetTorrentsRequest(string? torrentHash) {
+            Dictionary<string, object> parameters = new() { ["fields"] = Fields.RequestFields };
+            if(torrentHash != null) {
+                parameters["ids"] = new[] { torrentHash };
+            }
+
             return JsonSerializer.Serialize(new Dictionary<string, object> {
                 ["jsonrpc"] = "2.0",
                 ["method"] = "torrent_get",
-                ["params"] = new { fields = Fields.RequestFields },
+                ["params"] = parameters,
                 ["id"] = 1
             });
         }

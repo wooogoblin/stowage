@@ -113,6 +113,25 @@ describe("PlacementDrawer", () => {
         api.command.mockResolvedValue(undefined);
     });
 
+    it("keeps a single detail request in flight during polling", async () => {
+        const store = usePlacementsStore();
+        let complete!: (detail: PlacementDetailDto) => void;
+        const pending = new Promise<PlacementDetailDto>(resolve => {
+            complete = resolve;
+        });
+        api.get.mockResolvedValueOnce(andor).mockReturnValueOnce(pending);
+        await store.loadDetail(andor.id);
+
+        const refresh = store.refresh();
+        await flushPromises();
+        await store.refresh();
+        expect(api.get).toHaveBeenCalledTimes(2);
+
+        complete({ ...andor, torrentName: "Renamed torrent" });
+        await refresh;
+        expect(store.detail?.torrentName).toBe("Renamed torrent");
+    });
+
     it("asks before rolling back and names the file count", async () => {
         const wrapper = mountDrawer(andor);
         await button(wrapper, "Roll back").trigger("click");

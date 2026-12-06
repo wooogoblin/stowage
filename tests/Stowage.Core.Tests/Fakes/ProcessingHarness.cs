@@ -16,9 +16,14 @@ namespace Stowage.Core.Tests.Fakes {
 
         public ProcessingHarness(StowageSettings settings) {
             SettingsRepository = new InMemorySettingsRepository(settings);
+            SettingsWriteLock settingsWriteLock = new();
             Transmission
                 .Setup(t => t.GetTorrentsAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => new TorrentSnapshot(Torrents.ToList(), UnreadableIds.ToList()));
+            Transmission
+                .Setup(t => t.GetTorrentAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ReturnsAsync((TransmissionConnection _, string hash, CancellationToken _) =>
+                    new TorrentSnapshot(Torrents.Where(torrent => torrent.Hash == hash).ToList(), []));
             Transmission
                 .Setup(t => t.GetVersionAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync("4.0.6");
@@ -29,6 +34,8 @@ namespace Stowage.Core.Tests.Fakes {
                 Executor,
                 new PlacementPlanner(new TorrentClassifier(NullLogger<TorrentClassifier>.Instance)),
                 Transmission.Object,
+                SettingsRepository,
+                settingsWriteLock,
                 FileSystem,
                 Time,
                 NullLogger<PlacementProcessor>.Instance);
@@ -36,6 +43,10 @@ namespace Stowage.Core.Tests.Fakes {
                 Placements,
                 Journal,
                 PlacementProcessor,
+                Queue,
+                SettingsRepository,
+                settingsWriteLock,
+                Transmission.Object,
                 Time,
                 NullLogger<PlacementCommandProcessor>.Instance);
             ScanProcessor = new ScanProcessor(
@@ -83,7 +94,7 @@ namespace Stowage.Core.Tests.Fakes {
             return PlacementProcessor.ProcessAsync(
                 torrent,
                 placement,
-                Torrents.Count == 0 ? [torrent] : Torrents,
+                new TorrentSnapshot(Torrents, UnreadableIds),
                 settings ?? Settings,
                 CancellationToken.None);
         }
@@ -93,11 +104,15 @@ namespace Stowage.Core.Tests.Fakes {
             return Placements.Items.Single(p => p.TorrentHash == torrent.Hash);
         }
 
-        public Task RunCommandAsync(Placement placement, PlacementCommandKind kind, Guid? categoryId = null, StowageSettings? settings = null) {
-            return CommandProcessor.ProcessAsync(
-                new PlacementCommand(placement.Id, kind, categoryId),
-                Torrents,
-                settings ?? Settings,
+        public async Task RunCommandAsync(Placement placement, PlacementCommandKind kind, Guid? categoryId = null, StowageSettings? settings = null) {
+            if(settings != null && settings != Settings) {
+                await SettingsRepository.SaveAsync(settings with { Revision = Settings.Revision }, CancellationToken.None);
+            }
+
+            await CommandProcessor.ProcessAsync(
+                new PlacementCommand(placement.Id, kind, categoryId, placement.GetPlanVersion()),
+                new TorrentSnapshot(Torrents, UnreadableIds),
+                Settings,
                 CancellationToken.None);
         }
     }

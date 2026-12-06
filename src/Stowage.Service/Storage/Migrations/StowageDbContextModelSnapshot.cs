@@ -15,7 +15,7 @@ namespace Stowage.Service.Storage.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "9.0.0");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
             modelBuilder.Entity("Stowage.Core.Journal.JournalEntry", b =>
                 {
@@ -77,6 +77,12 @@ namespace Stowage.Service.Storage.Migrations
                     b.Property<Guid?>("ManualCategoryId")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PlannedCleanup")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PlannedCollisionPolicy")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -105,6 +111,11 @@ namespace Stowage.Service.Storage.Migrations
                     b.Property<string>("TorrentName")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("TorrentPresent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
 
                     b.Property<long>("UpdatedAt")
                         .HasColumnType("INTEGER");

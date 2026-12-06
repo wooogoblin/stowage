@@ -27,10 +27,15 @@ namespace Stowage.Service.Transmission {
             return JsonSerializer.Serialize(new { method = "session-get" });
         }
 
-        public string BuildGetTorrentsRequest() {
+        public string BuildGetTorrentsRequest(string? torrentHash) {
+            Dictionary<string, object> arguments = new() { ["fields"] = Fields.RequestFields };
+            if(torrentHash != null) {
+                arguments["ids"] = new[] { torrentHash };
+            }
+
             return JsonSerializer.Serialize(new {
                 method = "torrent-get",
-                arguments = new { fields = Fields.RequestFields }
+                arguments
             });
         }
 

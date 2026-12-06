@@ -7,5 +7,8 @@ namespace Stowage.Core.Facades.Models {
         string Destination,
         FileAction Action,
         long Length,
-        PlacementFileState State);
+        PlacementFileState State) {
+        public bool SourceMissing { get; init; }
+        public bool DestinationMissing { get; init; }
+    }
 }

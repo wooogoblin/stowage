@@ -59,8 +59,8 @@ namespace Stowage.Core.Tests.Execution {
             return $"{file.Destination[..file.Destination.LastIndexOf('/')]}/.stowage-{file.Id:N}.part";
         }
 
-        (Placement Placement, PlacementFile File, string Temp) Stage() {
-            PlacementFile file = CreateFile(0);
+        (Placement Placement, PlacementFile File, string Temp) Stage(FileAction action = FileAction.Hardlink) {
+            PlacementFile file = CreateFile(0, action: action);
             Placement placement = CreatePlacement(file);
             fileSystem.FailOn(nameof(ILibraryFileSystem.MoveNoReplace), Destination);
             Assert.ThrowsAsync<PlacementException>(() => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
@@ -341,15 +341,72 @@ namespace Stowage.Core.Tests.Execution {
         }
 
         [Test]
-        public void ApplyAsync_StagedTemporaryAndDestinationBothMissing_Throws_Test() {
+        public void ApplyAsync_StagedTemporaryDestinationAndSourceMissing_Throws_Test() {
             (Placement placement, PlacementFile file, string temp) = Stage();
             fileSystem.DeleteFile(temp);
+            fileSystem.DeleteFile(file.Source);
 
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
             Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.StagedLost, ("path", Destination))));
             Assert.That(file.State, Is.EqualTo(PlacementFileState.Staged));
+        }
+
+        [Test]
+        public async Task ApplyAsync_StagedTemporaryMissingWithIntactSource_RebuildsFile_Test() {
+            (Placement placement, PlacementFile file, string temp) = Stage();
+            fileSystem.DeleteFile(temp);
+
+            await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
+
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Installed));
+            Assert.That(fileSystem.Paths, Is.EqualTo(new[] { Source, Destination }));
+            Assert.That(fileSystem.GetFingerprint(Destination), Is.EqualTo(file.ResultFingerprint));
+        }
+
+        [Test]
+        public async Task ApplyAsync_RebuildInterruptedMidCopy_RetriesWithoutLosingStagedState_Test() {
+            (Placement placement, PlacementFile file, string temp) = Stage(FileAction.Copy);
+            fileSystem.DeleteFile(temp);
+            string scratch = temp + ".rebuild";
+            fileSystem.AfterOperation(nameof(ILibraryFileSystem.CopyAsync), () => {
+                fileSystem.AddFile(scratch, Length / 2);
+                throw new IOException("Copy interrupted");
+            });
+
+            Assert.ThrowsAsync<PlacementException>(
+                () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
+
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Staged));
+            Assert.That(fileSystem.FileExists(temp), Is.False);
+            Assert.That(fileSystem.FileExists(scratch), Is.True);
+
+            await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
+
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Installed));
+            Assert.That(fileSystem.Paths, Is.EqualTo(new[] { Source, Destination }));
+            Assert.That(fileSystem.GetFingerprint(Destination), Is.EqualTo(file.ResultFingerprint));
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task ApplyAsync_SourceLostWithVerifiedRebuiltFile_KeepsLastCopy_Test(bool alreadyRebuilt) {
+            (Placement placement, PlacementFile file, string temp) = Stage();
+            fileSystem.DeleteFile(temp);
+            string scratch = temp + ".rebuild";
+            if(alreadyRebuilt) {
+                fileSystem.CreateHardLink(Source, scratch);
+                fileSystem.DeleteFile(Source);
+            } else {
+                fileSystem.AfterOperation(nameof(ILibraryFileSystem.CreateHardLink), () => fileSystem.DeleteFile(Source));
+            }
+
+            await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
+
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Installed));
+            Assert.That(fileSystem.Paths, Is.EqualTo(new[] { Destination }));
+            Assert.That(fileSystem.GetFingerprint(Destination), Is.EqualTo(file.ResultFingerprint));
         }
 
         [Test]
@@ -510,17 +567,32 @@ namespace Stowage.Core.Tests.Execution {
         }
 
         [Test]
-        public async Task RollbackAsync_SourceRemovedFromTransmission_Throws_Test() {
+        public async Task RollbackAsync_SourcePresentDespiteRecordedRemoval_RollsBack_Test() {
             PlacementFile file = CreateFile(0);
             Placement placement = CreatePlacement(file);
             await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
             placement.SourceRemoved = true;
 
+            await executor.RollbackAsync(placement, CancellationToken.None);
+
+            Assert.That(fileSystem.Paths, Is.EqualTo(new[] { Source }));
+        }
+
+        [Test]
+        public async Task RollbackAsync_LaterSourceDisappearsAfterFirstUnlink_KeepsLastCopy_Test() {
+            PlacementFile first = CreateFile(0);
+            PlacementFile second = CreateFile(1, SecondSource, SecondDestination);
+            Placement placement = CreatePlacement(first, second);
+            await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
+            fileSystem.AfterOperation(nameof(ILibraryFileSystem.DeleteFile), () => fileSystem.DeleteFile(first.Source));
+
             PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
                 () => executor.RollbackAsync(placement, CancellationToken.None));
 
-            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackSourceRemoved)));
-            Assert.That(fileSystem.FileExists(Destination), Is.True);
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", first.Source))));
+            Assert.That(first.State, Is.EqualTo(PlacementFileState.Installed));
+            Assert.That(second.State, Is.EqualTo(PlacementFileState.RolledBack));
+            Assert.That(fileSystem.Paths, Is.EqualTo(new[] { second.Source, first.Destination }));
         }
 
         [Test]

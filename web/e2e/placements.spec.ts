@@ -76,6 +76,34 @@ test.describe("downloads", () => {
         await expect(drawer).toBeHidden();
     });
 
+    test("a removed plan stops polling and leaves a closable message", async ({ page }) => {
+        await page.clock.install();
+        await page.reload();
+        let removed = false;
+        let missingRequests = 0;
+        await page.route(/\/api\/placements\/[^/]+$/, async route => {
+            if (removed) {
+                missingRequests++;
+                await route.fulfill({ status: 404 });
+            } else {
+                await route.continue();
+            }
+        });
+        const drawer = detailsDrawer(page);
+        await placementRow(page, "Blade.Runner.2049.2017.1080p.BluRay.BDMV").click();
+        await expect(drawer.getByText("Blade.Runner.2049.2017.1080p.BluRay.BDMV")).toBeVisible();
+        removed = true;
+
+        await page.clock.runFor(5_000);
+        await expect(drawer.getByRole("status")).toHaveText(
+            "This placement plan is no longer available."
+        );
+        await page.clock.runFor(10_000);
+        expect(missingRequests).toBe(1);
+        await drawer.getByRole("button", { name: "Close details" }).click();
+        await expect(drawer).toBeHidden();
+    });
+
     test("a manual category choice shows the plan and queues the torrent", async ({ page }) => {
         await placementRow(page, "Foundation.S02.1080p.ATVP.WEB-DL").click();
         const drawer = detailsDrawer(page);

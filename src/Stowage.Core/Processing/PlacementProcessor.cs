@@ -16,15 +16,30 @@ namespace Stowage.Core.Processing {
         PlacementExecutor executor,
         PlacementPlanner planner,
         ITransmissionClient transmissionClient,
+        ISettingsRepository settingsRepository,
+        SettingsWriteLock settingsWriteLock,
         ILibraryFileSystem fileSystem,
         TimeProvider timeProvider,
         ILogger<PlacementProcessor> logger) {
         public async Task ProcessAsync(
             TorrentDto torrent,
             Placement? placement,
-            IReadOnlyList<TorrentDto> allTorrents,
+            TorrentSnapshot snapshot,
             StowageSettings settings,
             CancellationToken cancellationToken) {
+            if(placement != null && (!placement.TorrentPresent || placement.TorrentName != torrent.Name
+                || placement.TorrentId != torrent.Id)) {
+                placement.TorrentPresent = true;
+                placement.TorrentName = torrent.Name;
+                placement.TorrentId = torrent.Id;
+                await placementRepository.SaveAsync(placement, cancellationToken);
+            }
+
+            if(placement?.Status == PlacementStatus.RollingBack && settings.Mode != ProcessingMode.DryRun) {
+                await RollbackAsync(placement, cancellationToken);
+                return;
+            }
+
             if(!torrent.IsComplete) {
                 return;
             }
@@ -46,17 +61,12 @@ namespace Stowage.Core.Processing {
             switch(placement.Status) {
                 case PlacementStatus.Planned when settings.Mode == ProcessingMode.Automatic:
                 case PlacementStatus.Applying when canChangeFiles:
-                    await ApplyAsync(placement, torrent, allTorrents, settings, cancellationToken);
+                    await ApplyAsync(placement, settings, cancellationToken);
                     break;
-                case PlacementStatus.RollingBack when canChangeFiles:
-                    await RollbackAsync(placement, cancellationToken);
-                    break;
-                case PlacementStatus.Done:
-                    await CleanupAsync(placement, torrent, allTorrents, settings, cancellationToken);
-                    break;
-                case PlacementStatus.CleaningSource when canChangeFiles:
-                    await RemoveTorrentAsync(placement, torrent, settings.Transmission, cancellationToken);
-                    break;
+            }
+
+            if(placement.Status is PlacementStatus.Done or PlacementStatus.CleaningSource) {
+                await CleanupAsync(placement, torrent, snapshot, settings, cancellationToken);
             }
         }
 
@@ -66,11 +76,12 @@ namespace Stowage.Core.Processing {
             StowageSettings settings,
             CancellationToken cancellationToken) {
             PlanningResult result = planner.Plan(torrent, placement.ManualCategoryId, settings);
-            if(!IsChanged(placement, result)) {
+            CleanupPolicy? cleanup = PlannedCleanup(result.Category, settings);
+            if(!IsChanged(placement, result, cleanup)) {
                 return false;
             }
 
-            ApplyPlan(placement, result);
+            ApplyPlan(placement, result, cleanup);
             await SaveAsync(placement, cancellationToken);
             await WriteWarningAsync(placement, result, cancellationToken);
             return true;
@@ -78,8 +89,6 @@ namespace Stowage.Core.Processing {
 
         public async Task ApplyAsync(
             Placement placement,
-            TorrentDto torrent,
-            IReadOnlyList<TorrentDto> allTorrents,
             StowageSettings settings,
             CancellationToken cancellationToken) {
             Category? category = settings.Categories.FirstOrDefault(c => c.Id == placement.CategoryId);
@@ -88,9 +97,10 @@ namespace Stowage.Core.Processing {
                 return;
             }
 
-            placement.Status = PlacementStatus.Applying;
-            placement.Error = null;
-            await SaveAsync(placement, cancellationToken);
+            if(placement.Status != PlacementStatus.Applying) {
+                await BeginApplyAsync(placement, cancellationToken);
+            }
+
             await journalRepository.WriteAsync(
                 timeProvider,
                 placement,
@@ -122,8 +132,12 @@ namespace Stowage.Core.Processing {
                     ("installed", CountFiles(placement, PlacementFileState.Installed)),
                     ("skipped", CountFiles(placement, PlacementFileState.Skipped))),
                 cancellationToken);
+        }
 
-            await CleanupAsync(placement, torrent, allTorrents, settings, cancellationToken);
+        public Task BeginApplyAsync(Placement placement, CancellationToken cancellationToken) {
+            placement.Status = PlacementStatus.Applying;
+            placement.Error = null;
+            return SaveAsync(placement, cancellationToken);
         }
 
         public async Task RollbackAsync(Placement placement, CancellationToken cancellationToken) {
@@ -157,14 +171,21 @@ namespace Stowage.Core.Processing {
             logger.LogInformation("Placement {PlacementId} rolled back", placement.Id);
         }
 
-        public async Task HandleRemovedAsync(Placement placement, CancellationToken cancellationToken) {
+        public async Task HandleRemovedAsync(
+            Placement placement,
+            ProcessingMode mode,
+            CancellationToken cancellationToken) {
+            bool wasPresent = placement.TorrentPresent;
+            placement.TorrentPresent = false;
             switch(placement.Status) {
                 case PlacementStatus.CleaningSource:
                     await CompleteSourceRemovalAsync(placement, cancellationToken);
                     break;
                 case PlacementStatus.Applying:
-                case PlacementStatus.RollingBack:
                     await FailAsync(placement, new LocalizedText(TextCodes.RemovedWhileProcessing), cancellationToken);
+                    break;
+                case PlacementStatus.RollingBack when mode != ProcessingMode.DryRun:
+                    await RollbackAsync(placement, cancellationToken);
                     break;
                 case PlacementStatus.Unclassified:
                 case PlacementStatus.Planned:
@@ -182,6 +203,16 @@ namespace Stowage.Core.Processing {
                         "Torrent {TorrentName} disappeared from Transmission before placing",
                         placement.TorrentName);
                     break;
+                default:
+                    if(wasPresent) {
+                        if(placement.Status == PlacementStatus.Done && placement.Files.Count > 0) {
+                            placement.SourceRemoved = placement.Files.All(f => !SourceExists(f));
+                        }
+
+                        await placementRepository.SaveAsync(placement, cancellationToken);
+                    }
+
+                    break;
             }
         }
 
@@ -197,7 +228,7 @@ namespace Stowage.Core.Processing {
                 UpdatedAt = now
             };
             PlanningResult result = planner.Plan(torrent, null, settings);
-            ApplyPlan(placement, result);
+            ApplyPlan(placement, result, PlannedCleanup(result.Category, settings));
             await placementRepository.AddAsync(placement, cancellationToken);
             await journalRepository.WriteAsync(
                 timeProvider,
@@ -223,47 +254,86 @@ namespace Stowage.Core.Processing {
         async Task CleanupAsync(
             Placement placement,
             TorrentDto torrent,
-            IReadOnlyList<TorrentDto> allTorrents,
+            TorrentSnapshot scanSnapshot,
             StowageSettings settings,
             CancellationToken cancellationToken) {
-            if(placement.Status != PlacementStatus.Done
-                || !placement.CoversAllFiles
+            if(!placement.CoversAllFiles
                 || placement.SourceRemoved
                 || settings.Mode == ProcessingMode.DryRun
+                || placement.Files.Count == 0
                 || placement.Files.Any(f => f.State == PlacementFileState.Skipped)) {
                 return;
             }
 
             Category? category = settings.Categories.FirstOrDefault(c => c.Id == placement.CategoryId);
             CleanupPolicy policy = category?.Cleanup ?? settings.DefaultCleanup;
-            if(!CleanupDecider.IsDue(placement, torrent, policy, timeProvider.GetUtcNow())) {
-                if(placement.Error != null) {
-                    placement.Error = null;
+            FileAction action = placement.Action == FileAction.Move && category?.Action != FileAction.Move
+                ? FileAction.Hardlink
+                : placement.Action;
+            if(!CleanupDecider.IsDue(action, torrent, policy, timeProvider.GetUtcNow())) {
+                await CancelCleanupAsync(placement, cancellationToken);
+                return;
+            }
+
+            try {
+                LocalizedText? refusal = FindTorrentRefusal(placement, torrent, scanSnapshot, settings.PathMapping)
+                    ?? FindFileRefusal(placement);
+                if(refusal != null) {
+                    await DeferRemovalAsync(placement, refusal, cancellationToken);
+                    return;
+                }
+
+                TorrentSnapshot snapshot = await transmissionClient.GetTorrentsAsync(settings.Transmission, cancellationToken);
+                if(snapshot.UnreadableIds.Count > 0) {
+                    await DeferRemovalAsync(placement, new LocalizedText(TextCodes.CleanupSnapshotIncomplete), cancellationToken);
+                    return;
+                }
+
+                TorrentDto? current = snapshot.Torrents.FirstOrDefault(t => t.Hash == torrent.Hash && t.AddedAt == torrent.AddedAt);
+                if(current == null) {
+                    await HandleRemovedAsync(placement, settings.Mode, cancellationToken);
+                    return;
+                }
+
+                if(!current.IsComplete) {
+                    await DeferRemovalAsync(placement, new LocalizedText(TextCodes.CleanupTorrentIncomplete), cancellationToken);
+                    return;
+                }
+
+                if(!CleanupDecider.IsDue(action, current, policy, timeProvider.GetUtcNow())) {
+                    await CancelCleanupAsync(placement, cancellationToken);
+                    return;
+                }
+
+                refusal = FindTorrentRefusal(placement, current, snapshot, settings.PathMapping)
+                    ?? FindSharedFileRefusal(placement, current, snapshot, settings.PathMapping);
+                if(refusal != null) {
+                    await DeferRemovalAsync(placement, refusal, cancellationToken);
+                    return;
+                }
+
+                if(placement.Status != PlacementStatus.CleaningSource) {
+                    placement.Status = PlacementStatus.CleaningSource;
                     await SaveAsync(placement, cancellationToken);
                 }
 
-                return;
-            }
+                refusal = await settingsWriteLock.RunAsync(async () => {
+                    StowageSettings latest = await settingsRepository.GetAsync(cancellationToken);
+                    if(latest.Revision != settings.Revision) {
+                        return new LocalizedText(TextCodes.CleanupSettingsChanged);
+                    }
 
-            LocalizedText? refusal = FindRefusal(placement, torrent, allTorrents, settings);
-            if(refusal != null) {
-                await DeferRemovalAsync(placement, refusal, cancellationToken);
-                return;
-            }
+                    LocalizedText? fileRefusal = FindFileRefusal(placement);
+                    if(fileRefusal == null) {
+                        await transmissionClient.RemoveWithDataAsync(settings.Transmission, current.Id, snapshot, cancellationToken);
+                    }
 
-            placement.Status = PlacementStatus.CleaningSource;
-            placement.Error = null;
-            await SaveAsync(placement, cancellationToken);
-            await RemoveTorrentAsync(placement, torrent, settings.Transmission, cancellationToken);
-        }
-
-        async Task RemoveTorrentAsync(
-            Placement placement,
-            TorrentDto torrent,
-            TransmissionConnection connection,
-            CancellationToken cancellationToken) {
-            try {
-                await transmissionClient.RemoveWithDataAsync(connection, torrent.Id, cancellationToken);
+                    return fileRefusal;
+                }, cancellationToken);
+                if(refusal != null) {
+                    await DeferRemovalAsync(placement, refusal, cancellationToken);
+                    return;
+                }
             } catch(TransmissionException ex) {
                 logger.LogWarning(
                     ex,
@@ -272,6 +342,14 @@ namespace Stowage.Core.Processing {
                     ex.Message);
                 await DeferRemovalAsync(placement, ex.Text, cancellationToken);
                 return;
+            } catch(PlacementException ex) {
+                await DeferRemovalAsync(placement, ex.Text, cancellationToken);
+                return;
+            }
+
+            if(placement.Error != null) {
+                placement.Error = null;
+                await SaveAsync(placement, cancellationToken);
             }
 
             await journalRepository.WriteAsync(
@@ -281,6 +359,14 @@ namespace Stowage.Core.Processing {
                 new LocalizedText(TextCodes.RemovalRequested),
                 cancellationToken);
             logger.LogInformation("Requested removal of torrent {TorrentName} from Transmission", placement.TorrentName);
+        }
+
+        async Task CancelCleanupAsync(Placement placement, CancellationToken cancellationToken) {
+            if(placement.Status != PlacementStatus.Done || placement.Error != null) {
+                placement.Status = PlacementStatus.Done;
+                placement.Error = null;
+                await SaveAsync(placement, cancellationToken);
+            }
         }
 
         async Task DeferRemovalAsync(Placement placement, LocalizedText reason, CancellationToken cancellationToken) {
@@ -304,10 +390,10 @@ namespace Stowage.Core.Processing {
 
         async Task CompleteSourceRemovalAsync(Placement placement, CancellationToken cancellationToken) {
             List<string> remaining = placement.Files
-                .Where(f => f.State == PlacementFileState.Installed && fileSystem.FileExists(f.Source))
+                .Where(f => f.State == PlacementFileState.Installed && SourceExists(f))
                 .Select(f => f.Source)
                 .ToList();
-            placement.SourceRemoved = true;
+            placement.SourceRemoved = remaining.Count == 0;
             placement.Status = PlacementStatus.Done;
             placement.Error = null;
             await SaveAsync(placement, cancellationToken);
@@ -335,6 +421,14 @@ namespace Stowage.Core.Processing {
                 files);
         }
 
+        bool SourceExists(PlacementFile file) {
+            try {
+                return fileSystem.FileExists(file.Source);
+            } catch(Exception ex) when(ex is PlacementException or IOException or UnauthorizedAccessException) {
+                return true;
+            }
+        }
+
         async Task FailAsync(Placement placement, LocalizedText error, CancellationToken cancellationToken) {
             placement.Status = PlacementStatus.Failed;
             placement.Error = error;
@@ -357,42 +451,90 @@ namespace Stowage.Core.Processing {
             return placementRepository.SaveAsync(placement, cancellationToken);
         }
 
-        LocalizedText? FindRefusal(
+        static LocalizedText? FindTorrentRefusal(
             Placement placement,
             TorrentDto torrent,
-            IReadOnlyList<TorrentDto> allTorrents,
-            StowageSettings settings) {
-            foreach(PlacementFile file in placement.Files) {
-                if(file.State != PlacementFileState.Installed
-                    || fileSystem.GetFingerprint(file.Destination) != file.ResultFingerprint) {
-                    return new LocalizedText(TextCodes.LibraryFileChanged, ("path", file.Destination));
-                }
-
-                if(fileSystem.GetFingerprint(file.Source) != file.SourceFingerprint) {
-                    return new LocalizedText(TextCodes.SourceFileChanged, ("path", file.Source));
-                }
+            TorrentSnapshot snapshot,
+            PathMapping mapping) {
+            if(snapshot.UnreadableIds.Count > 0) {
+                return new LocalizedText(TextCodes.CleanupSnapshotIncomplete);
             }
 
+            string? sourceDir = PathMapper.ToLibrarySource(mapping, torrent.DownloadDir);
+            HashSet<(string Path, long Length)> recorded = placement.Files.Select(f => (f.Source, f.Length)).ToHashSet();
+            if(sourceDir == null || torrent.Files.Count != placement.Files.Count || recorded.Count != placement.Files.Count
+                || !recorded.SetEquals(torrent.Files.Select(f => (sourceDir + "/" + f.Path, f.Length)))) {
+                return new LocalizedText(TextCodes.CleanupPathsChanged);
+            }
+
+            return null;
+        }
+
+        LocalizedText? FindSharedFileRefusal(
+            Placement placement,
+            TorrentDto torrent,
+            TorrentSnapshot snapshot,
+            PathMapping mapping) {
             HashSet<string> sources = placement.Files.Select(f => f.Source).ToHashSet();
-            foreach(TorrentDto other in allTorrents) {
-                if(other.Hash == torrent.Hash) {
+            HashSet<string> checkedDirectories = [];
+            foreach(TorrentDto other in snapshot.Torrents) {
+                if(other.Hash == torrent.Hash && other.AddedAt == torrent.AddedAt) {
                     continue;
                 }
 
-                string? sourceDir = PathMapper.ToLibrarySource(settings.PathMapping, other.DownloadDir);
-                if(sourceDir == null) {
+                if(PathMapper.NormalizeDownloadDirectory(other.DownloadDir) == null) {
+                    return new LocalizedText(TextCodes.CleanupSnapshotIncomplete);
+                }
+
+                string? otherDir = PathMapper.ToLibrarySource(mapping, other.DownloadDir);
+                if(otherDir == null) {
                     continue;
                 }
 
                 foreach(TorrentFileDto otherFile in other.Files) {
-                    string source = sourceDir + "/" + otherFile.Path;
+                    string source = otherDir + "/" + otherFile.Path;
                     if(sources.Contains(source)) {
                         return new LocalizedText(TextCodes.SharedFile, ("path", source), ("torrent", other.Name));
+                    }
+
+                    string directory = source[..source.LastIndexOf('/')];
+                    if(checkedDirectories.Add(directory)) {
+                        try {
+                            _ = fileSystem.DirectoryExists(directory);
+                        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                            return new LocalizedText(TextCodes.FileSystemError, ("path", directory), ("error", ex.Message));
+                        }
                     }
                 }
             }
 
             return null;
+        }
+
+        LocalizedText? FindFileRefusal(Placement placement) {
+            HashSet<string> sources = placement.Files.Select(f => f.Source).ToHashSet();
+            foreach(PlacementFile file in placement.Files) {
+                if(file.State != PlacementFileState.Installed
+                    || sources.Contains(file.Destination)
+                    || !MatchesFingerprint(file.Destination, file.ResultFingerprint)) {
+                    return new LocalizedText(TextCodes.LibraryFileChanged, ("path", file.Destination));
+                }
+
+                if(!MatchesFingerprint(file.Source, file.SourceFingerprint)) {
+                    return new LocalizedText(TextCodes.SourceFileChanged, ("path", file.Source));
+                }
+            }
+
+            return null;
+        }
+
+        bool MatchesFingerprint(string path, FileFingerprint? expected) {
+            try {
+                return expected != null && fileSystem.GetFingerprint(path) == expected;
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                throw new PlacementException(
+                    new LocalizedText(TextCodes.FileSystemError, ("path", path), ("error", ex.Message)));
+            }
         }
 
         static (PlacementStatus Status, LocalizedText? Error) Derive(PlanningResult result) {
@@ -401,18 +543,33 @@ namespace Stowage.Core.Processing {
                 : (PlacementStatus.Unclassified, result.Plan?.Error ?? result.Classification.Reason);
         }
 
-        static bool IsChanged(Placement placement, PlanningResult result) {
+        static CleanupPolicy? PlannedCleanup(Category? category, StowageSettings settings) {
+            return category?.Action switch {
+                null or FileAction.Move => null,
+                _ => category.Cleanup ?? settings.DefaultCleanup
+            };
+        }
+
+        static bool IsChanged(Placement placement, PlanningResult result, CleanupPolicy? cleanup) {
             (PlacementStatus status, LocalizedText? error) = Derive(result);
-            IEnumerable<(string, string, FileAction)> planned =
-                (result.Plan?.Files ?? []).Select(f => (f.Source, f.Destination, f.Action));
+            PlacementPlan? plan = result.Plan;
+            IEnumerable<(string, string, FileAction, long)> planned =
+                (plan?.Files ?? []).Select(f => (f.Source, f.Destination, f.Action, f.Length));
             return placement.Status != status
                 || placement.Error != error
                 || placement.CategoryId != result.Classification.CategoryId
                 || placement.Reason != result.Classification.Reason
-                || !placement.Files.Select(f => (f.Source, f.Destination, f.Action)).SequenceEqual(planned);
+                || placement.Action != (result.Category?.Action ?? FileAction.Hardlink)
+                || placement.PlannedCleanup != cleanup
+                || placement.PlannedCollisionPolicy != result.Category?.CollisionPolicy
+                || placement.DestinationRoot != (plan?.DestinationRoot ?? "")
+                || placement.CoversAllFiles != (plan?.CoversAllFiles ?? false)
+                || !placement.SkippedFiles.SequenceEqual(plan?.SkippedFiles ?? [])
+                || !placement.Files.OrderBy(f => f.Order).Select(f => (f.Source, f.Destination, f.Action, f.Length))
+                    .SequenceEqual(planned);
         }
 
-        static void ApplyPlan(Placement placement, PlanningResult result) {
+        static void ApplyPlan(Placement placement, PlanningResult result, CleanupPolicy? cleanup) {
             (PlacementStatus status, LocalizedText? error) = Derive(result);
             PlacementPlan? plan = result.Plan;
             placement.Status = status;
@@ -420,6 +577,8 @@ namespace Stowage.Core.Processing {
             placement.CategoryId = result.Classification.CategoryId;
             placement.Reason = result.Classification.Reason;
             placement.Action = result.Category?.Action ?? FileAction.Hardlink;
+            placement.PlannedCleanup = cleanup;
+            placement.PlannedCollisionPolicy = result.Category?.CollisionPolicy;
             placement.DestinationRoot = plan?.DestinationRoot ?? "";
             placement.CoversAllFiles = plan?.CoversAllFiles ?? false;
             placement.Files = (plan?.Files ?? [])

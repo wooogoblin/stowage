@@ -372,6 +372,7 @@ function toSummary(p: MockPlacement): PlacementSummaryDto {
         queuedCommand: p.queuedCommand,
         availableActions: availableActions(p, settingsState.value.mode),
         updatedAt: p.updatedAt,
+        planVersion: p.status === "Planned" ? p.id : null,
     };
 }
 
@@ -832,14 +833,21 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
             });
             return;
         }
-        const planned = placements.filter(p => p.status === "Planned" && !p.queuedCommand);
+        const versions = (await readBody(req)) as Record<string, string> | undefined;
+        if (!versions) {
+            send(res, 400);
+            return;
+        }
+        const planned = placements.filter(
+            p => p.status === "Planned" && !p.queuedCommand && versions[p.id] === p.id
+        );
         planned.forEach(p => enqueue(p, "Approve", null));
         send(res, 202, { count: planned.length });
     } else if (/^\/api\/placements\/[^/]+\/commands$/.test(path) && method === "POST") {
         const id = path.split("/")[3];
         const target = placements.find(p => p.id === id);
         const body = (await readBody(req)) as
-            { kind: PlacementCommandKind; categoryId?: string } | undefined;
+            { kind: PlacementCommandKind; categoryId?: string; planVersion?: string } | undefined;
         if (!target) {
             send(res, 404);
         } else if (
@@ -861,6 +869,8 @@ async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> 
             });
         } else if (body.kind === "AssignCategory" && !body.categoryId) {
             send(res, 400, { errors: [validation("categoryId", "categoryNotFound")] });
+        } else if (body.kind === "Approve" && body.planVersion !== target.id) {
+            send(res, 400, { errors: [validation("planVersion", "planChangedApproveAgain")] });
         } else {
             enqueue(target, body.kind, body.categoryId ?? null);
             send(res, 202);

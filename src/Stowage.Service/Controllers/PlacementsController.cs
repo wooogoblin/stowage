@@ -26,13 +26,15 @@ namespace Stowage.Service.Controllers {
             Guid id,
             [FromBody] PlacementCommandRequest request,
             CancellationToken cancellationToken) {
-            bool found = await facade.EnqueueCommandAsync(id, request.Kind, request.CategoryId, cancellationToken);
+            bool found = await facade.EnqueueCommandAsync(id, request.Kind, request.CategoryId, cancellationToken, request.PlanVersion);
             return found ? Accepted() : NotFound();
         }
 
         [HttpPost("approve-all")]
-        public async Task<IActionResult> ApproveAllAsync(CancellationToken cancellationToken) {
-            int count = await facade.EnqueueApproveAllAsync(cancellationToken);
+        public async Task<IActionResult> ApproveAllAsync(
+            [FromBody] Dictionary<Guid, Guid> planVersions,
+            CancellationToken cancellationToken) {
+            int count = await facade.EnqueueApproveAllAsync(planVersions, cancellationToken);
             return Accepted(new ApproveAllResponse(count));
         }
     }

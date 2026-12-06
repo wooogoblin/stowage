@@ -19,6 +19,10 @@ namespace Stowage.Service.Storage {
             return await Placements.ToListAsync(cancellationToken);
         }
 
+        public async Task<IReadOnlyList<Placement>> GetByStatusAsync(PlacementStatus status, CancellationToken cancellationToken) {
+            return await Placements.Where(placement => placement.Status == status).ToListAsync(cancellationToken);
+        }
+
         public async Task AddAsync(Placement placement, CancellationToken cancellationToken) {
             context.Placements.Add(placement);
             await SaveChangesAsync(cancellationToken);
