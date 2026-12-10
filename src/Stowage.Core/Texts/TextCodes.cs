@@ -52,9 +52,12 @@ namespace Stowage.Core.Texts {
         public const string LibraryFileChanged = "libraryFileChanged";
         public const string SourceFileChanged = "sourceFileChanged";
         public const string SharedFile = "sharedFile";
+        public const string CleanupPathsChanged = "cleanupPathsChanged";
+        public const string CleanupSnapshotIncomplete = "cleanupSnapshotIncomplete";
 
         public const string ActionNoLongerAvailable = "actionNoLongerAvailable";
         public const string TorrentGoneActionCancelled = "torrentGoneActionCancelled";
+        public const string TorrentIncompleteActionCancelled = "torrentIncompleteActionCancelled";
         public const string PlanChangedApproveAgain = "planChangedApproveAgain";
         public const string CategoryAssigned = "categoryAssigned";
         public const string IgnoredManually = "ignoredManually";

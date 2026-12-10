@@ -41,7 +41,7 @@ namespace Stowage.Core.Processing {
                 await GuardAsync(
                     $"command {command.Kind}",
                     () => placementRepository.FindAsync(command.PlacementId, cancellationToken),
-                    () => commandProcessor.ProcessAsync(command, torrents, settings, cancellationToken),
+                    () => commandProcessor.ProcessAsync(command, snapshot, settings, cancellationToken),
                     cancellationToken);
             }
 
@@ -54,7 +54,7 @@ namespace Stowage.Core.Processing {
                 await GuardAsync(
                     $"torrent {torrent.Name}",
                     () => placementRepository.FindByTorrentAsync(torrent.Hash, torrent.AddedAt, cancellationToken),
-                    () => placementProcessor.ProcessAsync(torrent, placement, torrents, settings, cancellationToken),
+                    () => placementProcessor.ProcessAsync(torrent, placement, snapshot, settings, cancellationToken),
                     cancellationToken);
             }
 

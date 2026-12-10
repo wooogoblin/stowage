@@ -63,11 +63,7 @@ namespace Stowage.Core.Execution {
                 .ToList();
             foreach(PlacementFile file in active) {
                 try {
-                    FileFingerprint? source = fileSystem.GetFingerprint(file.Source);
-                    if(source == null || source != file.SourceFingerprint) {
-                        throw new PlacementException(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", file.Source)));
-                    }
-
+                    VerifyRollbackSource(file);
                     VerifyRollbackDestination(file);
                 } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
                     throw FileSystemError(file.Destination, ex);
@@ -77,6 +73,7 @@ namespace Stowage.Core.Execution {
             foreach(PlacementFile file in active) {
                 cancellationToken.ThrowIfCancellationRequested();
                 try {
+                    VerifyRollbackSource(file);
                     VerifyRollbackDestination(file);
                     fileSystem.DeleteFile(file.Destination);
                     string temp = TempPath(file);
@@ -104,6 +101,13 @@ namespace Stowage.Core.Execution {
         static PlacementException FileSystemError(string path, Exception exception) {
             return new PlacementException(
                 new LocalizedText(TextCodes.FileSystemError, ("path", path), ("error", exception.Message)));
+        }
+
+        void VerifyRollbackSource(PlacementFile file) {
+            FileFingerprint? source = fileSystem.GetFingerprint(file.Source);
+            if(source == null || source != file.SourceFingerprint) {
+                throw new PlacementException(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", file.Source)));
+            }
         }
 
         void VerifyRollbackDestination(PlacementFile file) {

@@ -15,6 +15,7 @@ namespace Stowage.Service.Tests.Transmission {
         const string LegacyUnknownMethod = """{"result":"no method name","arguments":{}}""";
         const string LegacySuccess = """{"result":"success","arguments":{}}""";
         const string JsonRpcSuccess = """{"jsonrpc":"2.0","result":{},"id":1}""";
+        const string TorrentHash = "9f3c1d2e4b5a69788796a5b4c3d2e1f001122334";
 
         const string LegacyTorrents = """
             {"result":"success","arguments":{"torrents":[
@@ -203,31 +204,27 @@ namespace Stowage.Service.Tests.Transmission {
         }
 
         [Test]
-        public async Task RemoveWithDataAsync_JsonRpc_SendsIdAndDeleteLocalData_Test() {
+        public async Task RemoveWithDataAsync_JsonRpc_SendsHashAndDeleteLocalData_Test() {
             state.Dialect = new JsonRpcDialect();
             handler.Enqueue(HttpStatusCode.OK, JsonRpcSuccess);
 
-            await client.RemoveWithDataAsync(connection, 12, CancellationToken.None);
+            await client.RemoveWithDataAsync(connection, TorrentHash, CancellationToken.None);
 
-            JsonElement request = JsonDocument.Parse(handler.Requests.Single().Body).RootElement;
-            Assert.That(request.GetProperty("method").GetString(), Is.EqualTo("torrent_remove"));
-            JsonElement parameters = request.GetProperty("params");
-            Assert.That(parameters.GetProperty("ids").EnumerateArray().Select(i => i.GetInt32()), Is.EqualTo(new[] { 12 }));
-            Assert.That(parameters.GetProperty("delete_local_data").GetBoolean(), Is.True);
+            Assert.That(
+                handler.Requests.Single().Body,
+                Is.EqualTo($$$"""{"jsonrpc":"2.0","method":"torrent_remove","params":{"ids":["{{{TorrentHash}}}"],"delete_local_data":true},"id":1}"""));
         }
 
         [Test]
-        public async Task RemoveWithDataAsync_Legacy_SendsIdAndDeleteLocalData_Test() {
+        public async Task RemoveWithDataAsync_Legacy_SendsHashAndDeleteLocalData_Test() {
             state.Dialect = new LegacyRpcDialect();
             handler.Enqueue(HttpStatusCode.OK, LegacySuccess);
 
-            await client.RemoveWithDataAsync(connection, 12, CancellationToken.None);
+            await client.RemoveWithDataAsync(connection, TorrentHash, CancellationToken.None);
 
-            JsonElement request = JsonDocument.Parse(handler.Requests.Single().Body).RootElement;
-            Assert.That(request.GetProperty("method").GetString(), Is.EqualTo("torrent-remove"));
-            JsonElement arguments = request.GetProperty("arguments");
-            Assert.That(arguments.GetProperty("ids").EnumerateArray().Select(i => i.GetInt32()), Is.EqualTo(new[] { 12 }));
-            Assert.That(arguments.GetProperty("delete-local-data").GetBoolean(), Is.True);
+            Assert.That(
+                handler.Requests.Single().Body,
+                Is.EqualTo($$$"""{"method":"torrent-remove","arguments":{"ids":["{{{TorrentHash}}}"],"delete-local-data":true}}"""));
         }
 
         [Test]
@@ -236,7 +233,7 @@ namespace Stowage.Service.Tests.Transmission {
             handler.Enqueue(HttpStatusCode.OK, """{"result":"torrent not found","arguments":{}}""");
 
             TransmissionException? exception = Assert.ThrowsAsync<TransmissionException>(
-                () => client.RemoveWithDataAsync(connection, 12, CancellationToken.None));
+                () => client.RemoveWithDataAsync(connection, TorrentHash, CancellationToken.None));
 
             Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.TransmissionRejected, ("error", "torrent not found"))));
         }

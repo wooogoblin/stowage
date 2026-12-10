@@ -5,7 +5,7 @@ namespace Stowage.Service.Transmission {
         TorrentFieldNames Fields { get; }
         string BuildSessionRequest();
         string BuildGetTorrentsRequest();
-        string BuildRemoveRequest(int torrentId);
+        string BuildRemoveRequest(string torrentHash);
         JsonElement ReadPayload(JsonElement response);
     }
 }

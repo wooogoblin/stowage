@@ -14,7 +14,7 @@ namespace Stowage.Core.Processing {
         ILogger<PlacementCommandProcessor> logger) {
         public async Task ProcessAsync(
             PlacementCommand command,
-            IReadOnlyList<TorrentDto> allTorrents,
+            TorrentSnapshot snapshot,
             StowageSettings settings,
             CancellationToken cancellationToken) {
             Placement? placement = await placementRepository.FindAsync(command.PlacementId, cancellationToken);
@@ -38,13 +38,28 @@ namespace Stowage.Core.Processing {
                 return;
             }
 
-            TorrentDto? torrent = allTorrents.FirstOrDefault(
+            if(command.Kind == PlacementCommandKind.Rollback) {
+                logger.LogInformation("Command {Kind} for placement {PlacementId}", command.Kind, placement.Id);
+                await placementProcessor.RollbackAsync(placement, cancellationToken);
+                return;
+            }
+
+            TorrentDto? torrent = snapshot.Torrents.FirstOrDefault(
                 t => t.Hash == placement.TorrentHash && t.AddedAt == placement.TorrentAddedAt);
             if(torrent == null) {
                 await WriteAsync(
                     placement,
                     JournalLevel.Warning,
                     new LocalizedText(TextCodes.TorrentGoneActionCancelled).With("action", action),
+                    cancellationToken);
+                return;
+            }
+
+            if(!torrent.IsComplete && command.Kind is PlacementCommandKind.Approve or PlacementCommandKind.Retry) {
+                await WriteAsync(
+                    placement,
+                    JournalLevel.Warning,
+                    new LocalizedText(TextCodes.TorrentIncompleteActionCancelled).With("action", action),
                     cancellationToken);
                 return;
             }
@@ -59,7 +74,7 @@ namespace Stowage.Core.Processing {
                             new LocalizedText(TextCodes.PlanChangedApproveAgain),
                             cancellationToken);
                     } else {
-                        await placementProcessor.ApplyAsync(placement, torrent, allTorrents, settings, cancellationToken);
+                        await placementProcessor.ApplyAsync(placement, torrent, snapshot, settings, cancellationToken);
                     }
 
                     break;
@@ -71,14 +86,14 @@ namespace Stowage.Core.Processing {
                         JournalLevel.Info,
                         new LocalizedText(TextCodes.CategoryAssigned, ("category", category.Name)),
                         cancellationToken);
-                    if(placement.Status == PlacementStatus.Planned && settings.Mode == ProcessingMode.Automatic) {
-                        await placementProcessor.ApplyAsync(placement, torrent, allTorrents, settings, cancellationToken);
+                    if(placement.Status == PlacementStatus.Planned && settings.Mode == ProcessingMode.Automatic && torrent.IsComplete) {
+                        await placementProcessor.ApplyAsync(placement, torrent, snapshot, settings, cancellationToken);
                     }
 
                     break;
                 case PlacementCommandKind.Retry:
                     if(placement.Files.Any(f => f.State is PlacementFileState.Staged or PlacementFileState.Installed)) {
-                        await placementProcessor.ApplyAsync(placement, torrent, allTorrents, settings, cancellationToken);
+                        await placementProcessor.ApplyAsync(placement, torrent, snapshot, settings, cancellationToken);
                     } else {
                         await placementProcessor.ReplanAsync(placement, torrent, settings, cancellationToken);
                     }
@@ -90,9 +105,6 @@ namespace Stowage.Core.Processing {
                     placement.UpdatedAt = timeProvider.GetUtcNow();
                     await placementRepository.SaveAsync(placement, cancellationToken);
                     await WriteAsync(placement, JournalLevel.Info, new LocalizedText(TextCodes.IgnoredManually), cancellationToken);
-                    break;
-                case PlacementCommandKind.Rollback:
-                    await placementProcessor.RollbackAsync(placement, cancellationToken);
                     break;
             }
         }

@@ -37,12 +37,12 @@ namespace Stowage.Service.Transmission {
 
         public Task RemoveWithDataAsync(
             TransmissionConnection connection,
-            int torrentId,
+            string torrentHash,
             CancellationToken cancellationToken) {
             return ExecuteAsync(
                 connection,
                 async dialect => {
-                    dialect.ReadPayload(await SendAsync(connection, dialect.BuildRemoveRequest(torrentId), cancellationToken));
+                    dialect.ReadPayload(await SendAsync(connection, dialect.BuildRemoveRequest(torrentHash), cancellationToken));
                     return true;
                 },
                 cancellationToken);

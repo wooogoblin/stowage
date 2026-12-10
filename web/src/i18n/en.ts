@@ -257,6 +257,7 @@ const en = {
         loading: "Loading…",
         queued: "Queued: {command}",
         close: "Close details",
+        planRemoved: "This download is no longer in the list.",
         category: "Category",
         chooseCategory: "Choose category",
         tabPlan: "Plan",
@@ -511,9 +512,15 @@ const en = {
         libraryFileChanged: "library file {path} was changed or deleted",
         sourceFileChanged: "source file {path} has changed",
         sharedFile: 'file {path} is used by torrent "{torrent}"',
+        cleanupPathsChanged:
+            "the torrent's download folder or file list in Transmission no longer matches the placement",
+        cleanupSnapshotIncomplete:
+            "some torrents in Transmission could not be read, so shared files cannot be ruled out",
         actionNoLongerAvailable: 'Action "{action}" is no longer available',
         torrentGoneActionCancelled:
             'Torrent is no longer in Transmission, action "{action}" cancelled',
+        torrentIncompleteActionCancelled:
+            'Torrent is incomplete or being verified in Transmission, action "{action}" cancelled',
         planChangedApproveAgain: "Plan has changed, approve it again",
         categoryAssigned: "Category chosen manually: {category}",
         ignoredManually: "Torrent ignored manually",

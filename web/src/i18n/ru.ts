@@ -262,6 +262,7 @@ const ru: MessageSchema = {
         loading: "Загружаю…",
         queued: "В очереди: {command}",
         close: "Закрыть детали",
+        planRemoved: "Этой раздачи больше нет в списке.",
         category: "Категория",
         chooseCategory: "Выбрать категорию",
         tabPlan: "План",
@@ -515,9 +516,15 @@ const ru: MessageSchema = {
         libraryFileChanged: "файл {path} в библиотеке изменён или удалён",
         sourceFileChanged: "исходный файл {path} изменился",
         sharedFile: "файл {path} используется раздачей «{torrent}»",
+        cleanupPathsChanged:
+            "папка загрузки или список файлов торрента в Transmission не совпадают с размещением",
+        cleanupSnapshotIncomplete:
+            "часть торрентов в Transmission не прочиталась, общие файлы исключить нельзя",
         actionNoLongerAvailable: "Действие «{action}» больше недоступно",
         torrentGoneActionCancelled:
             "Раздачи больше нет в Transmission, действие «{action}» отменено",
+        torrentIncompleteActionCancelled:
+            "Торрент не докачан или проверяется в Transmission, действие «{action}» отменено",
         planChangedApproveAgain: "План изменился, подтвердите заново",
         categoryAssigned: "Категория выбрана вручную: {category}",
         ignoredManually: "Раздача пропущена вручную",
