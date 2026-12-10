@@ -264,7 +264,7 @@ namespace Stowage.Core.Tests.Processing {
                 c => c with { Cleanup = new CleanupPolicy(CleanupKind.Immediately, null, null) });
             ProcessingHarness harness = new(settings);
             harness.Transmission
-                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new OperationCanceledException());
             harness.AddTorrent(Episode());
 
@@ -365,14 +365,14 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         [Test]
-        public async Task RunAsync_TorrentVanishedButSourceFilesRemain_MarksSourceRemovedWithWarning_Test() {
+        public async Task RunAsync_TorrentVanishedButSourceFilesRemain_KeepsSourceRemovedFalseWithWarning_Test() {
             ProcessingHarness harness = new(ProcessingMode.Automatic);
             Placement placement = AddExisting(harness, PlacementStatus.CleaningSource);
             harness.FileSystem.AddFile(Source, Length);
 
             await RunAsync(harness);
 
-            Assert.That(placement.SourceRemoved, Is.True);
+            Assert.That(placement.SourceRemoved, Is.False);
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
             Assert.That(
                 harness.Journal.Messages,

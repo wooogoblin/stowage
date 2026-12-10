@@ -2,6 +2,19 @@
     <div v-if="placements.detailLoading && !detail" class="q-pa-md text-grey-7">
         {{ t("drawer.loading") }}
     </div>
+    <div v-else-if="placements.detailMissing" class="q-pa-md row items-start no-wrap">
+        <div class="col text-grey-7" role="status">
+            {{ t("drawer.planRemoved") }}
+        </div>
+        <q-btn
+            flat
+            round
+            dense
+            icon="sym_o_close"
+            :aria-label="t('drawer.close')"
+            @click="$emit('close')"
+        />
+    </div>
     <div v-else-if="detail" class="column no-wrap full-height">
         <div class="q-pa-md row items-start no-wrap">
             <div class="col">

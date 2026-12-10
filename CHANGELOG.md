@@ -4,6 +4,13 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+
+- Removing a torrent after placement repeats every safety check on each attempt, compares the torrent's current folder and files with the placement, and identifies the torrent by hash.
+- Changing a category's operation (for example, from Move to Hardlink) requires approving the plan again.
+- Rollback works for torrents already removed from Transmission and checks each source again before deleting its library copy.
+- Approve and Retry are cancelled with a warning while the torrent is incomplete or being verified in Transmission. Torrent names follow renames in Transmission. Details of a removed download no longer show repeated errors.
+
 ## [0.2.0] - 2026-12-03
 
 ### Added

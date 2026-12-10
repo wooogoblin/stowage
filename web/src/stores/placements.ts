@@ -1,5 +1,6 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
+import { ApiError } from "@/api/client";
 import { placementsApi } from "@/api/placements";
 import type {
     PlacementCommandKind,
@@ -22,6 +23,7 @@ export const usePlacementsStore = defineStore("placements", () => {
     const selectedId = ref<string | null>(null);
     const detail = ref<PlacementDetailDto | null>(null);
     const detailLoading = ref(false);
+    const detailMissing = ref(false);
 
     const counts = computed<Record<PlacementStatus, number>>(() => {
         const result = Object.fromEntries(placementStatuses.map(s => [s, 0])) as Record<
@@ -57,12 +59,13 @@ export const usePlacementsStore = defineStore("placements", () => {
         } finally {
             loading.value = false;
         }
-        if (selectedId.value) {
+        if (selectedId.value && !detailMissing.value) {
             await loadDetail(selectedId.value, false);
         }
     }
 
     async function loadDetail(id: string, showLoading = true): Promise<void> {
+        detailMissing.value = false;
         selectedId.value = id;
         if (showLoading) {
             detailLoading.value = true;
@@ -75,7 +78,11 @@ export const usePlacementsStore = defineStore("placements", () => {
         } catch (e) {
             if (selectedId.value === id) {
                 detail.value = null;
-                notifyError(e);
+                if (e instanceof ApiError && e.status === 404) {
+                    detailMissing.value = true;
+                } else {
+                    notifyError(e);
+                }
             }
         } finally {
             detailLoading.value = false;
@@ -85,6 +92,7 @@ export const usePlacementsStore = defineStore("placements", () => {
     function clearSelection(): void {
         selectedId.value = null;
         detail.value = null;
+        detailMissing.value = false;
     }
 
     async function sendCommand(
@@ -122,6 +130,7 @@ export const usePlacementsStore = defineStore("placements", () => {
         selectedId,
         detail,
         detailLoading,
+        detailMissing,
         counts,
         visibleItems,
         refresh,

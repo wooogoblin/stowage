@@ -73,8 +73,11 @@ Removing a torrent from Transmission (*cleanup*) needs all of the following:
 - the mode allows changes;
 - the plan covers every file of the torrent;
 - every file is installed and verified;
-- no other torrent uses the same source files;
+- the torrent's current folder and file list in Transmission still match the placement;
+- every torrent in Transmission was read, and no other torrent uses the same source files;
 - the category's cleanup policy is due: right away, after N days of seeding or after a ratio.
+
+These checks run again before every retry. When one fails, the placement returns to *Done* with the reason as its error. If the torrent then disappears from Transmission, the source files are checked, and *source removed* is set only when none are left.
 
 ## Settings
 

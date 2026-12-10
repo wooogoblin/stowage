@@ -32,7 +32,7 @@ namespace Stowage.Core.Tests.Processing {
 
         static void VerifyNoRemoval(ProcessingHarness harness) {
             harness.Transmission.Verify(
-                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
                 Times.Never);
         }
 
@@ -296,7 +296,7 @@ namespace Stowage.Core.Tests.Processing {
             await harness.PlacementProcessor.ApplyAsync(
                 placement,
                 torrent,
-                harness.Torrents,
+                new TorrentSnapshot(harness.Torrents, []),
                 withoutCategories,
                 CancellationToken.None);
 
@@ -380,7 +380,7 @@ namespace Stowage.Core.Tests.Processing {
             harness.Transmission.Verify(
                 t => t.RemoveWithDataAsync(
                     It.Is<TransmissionConnection>(c => c == harness.Settings.Transmission),
-                    17,
+                    torrent.Hash,
                     It.IsAny<CancellationToken>()),
                 Times.Once);
             Assert.That(
@@ -443,7 +443,7 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(placement.Files.Single().Action, Is.EqualTo(FileAction.Hardlink));
             Assert.That(placement.Status, Is.EqualTo(PlacementStatus.CleaningSource));
             harness.Transmission.Verify(
-                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), torrent.Id, It.IsAny<CancellationToken>()),
+                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), torrent.Hash, It.IsAny<CancellationToken>()),
                 Times.Once);
         }
 
@@ -560,7 +560,7 @@ namespace Stowage.Core.Tests.Processing {
         public async Task ProcessAsync_TransmissionRefusesRemoval_KeepsCleaningSourceAndRetriesQuietly_Test() {
             ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
             harness.Transmission
-                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new TransmissionException(TransmissionDown, null));
             TorrentDto torrent = Episode();
             harness.AddTorrent(torrent);
@@ -579,7 +579,7 @@ namespace Stowage.Core.Tests.Processing {
                     "Removal postponed: Transmission is unavailable: Connection refused"
                 }));
             harness.Transmission.Verify(
-                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
                 Times.Exactly(2));
         }
 
@@ -587,7 +587,7 @@ namespace Stowage.Core.Tests.Processing {
         public async Task ProcessAsync_CleaningSourceAfterRecovery_RequestsRemovalAgain_Test() {
             ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
             harness.Transmission
-                .SetupSequence(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+                .SetupSequence(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ThrowsAsync(new TransmissionException(TransmissionDown, null))
                 .Returns(Task.CompletedTask);
             TorrentDto torrent = Episode();
@@ -731,6 +731,218 @@ namespace Stowage.Core.Tests.Processing {
                     ("name", "Pink Floyd – 1979 – The Wall"),
                     ("category", "Music"))));
             Assert.That(harness.Journal.Messages, Is.EqualTo(new[] { "Torrent found", MismatchWarning, "Plan updated" }));
+        }
+
+        [Test]
+        public async Task ProcessAsync_LibraryFileDeletedAfterFailedRemoval_DefersInsteadOfRetrying_Test() {
+            ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+            harness.Transmission
+                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.CleaningSource));
+            harness.FileSystem.DeleteFile(Destination);
+
+            await harness.ProcessAsync(torrent, placement);
+
+            LocalizedText changed = new(TextCodes.LibraryFileChanged, ("path", Destination));
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.EqualTo(changed));
+            Assert.That(
+                harness.Journal.Messages.Last(),
+                Is.EqualTo($"Removal postponed: library file {Destination} was changed or deleted"));
+            harness.Transmission.Verify(
+                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task ProcessAsync_LibraryFileRenamedAfterFailedRemoval_DefersInsteadOfRetrying_Test() {
+            ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+            harness.Transmission
+                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            harness.FileSystem.DeleteFile(Destination);
+            harness.FileSystem.AddFile("VIDEO/Series/Severance/Season 02/Severance.S02E03.mkv", Length);
+
+            await harness.ProcessAsync(torrent, placement);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.LibraryFileChanged, ("path", Destination))));
+            harness.Transmission.Verify(
+                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task ProcessAsync_PolicyChangedToNeverAfterFailedRemoval_ReturnsToDoneWithoutError_Test() {
+            StowageSettings immediately = WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately);
+            ProcessingHarness harness = new(immediately);
+            harness.Transmission
+                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.CleaningSource));
+
+            await harness.ProcessAsync(torrent, placement, WithCleanup(immediately, new CleanupPolicy(CleanupKind.Never, null, null)));
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.Null);
+            harness.Transmission.Verify(
+                t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task ProcessAsync_TorrentMovedToAnotherFolderBeforeCleanup_DefersRemoval_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            TorrentDto moved = torrent with { DownloadDir = "/downloads/archive" };
+
+            await harness.ProcessAsync(moved, placement, WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.CleanupPathsChanged)));
+            Assert.That(
+                harness.Journal.Messages.Last(),
+                Is.EqualTo("Removal postponed: the torrent's download folder or file list in Transmission no longer matches the placement"));
+            VerifyNoRemoval(harness);
+        }
+
+        [Test]
+        public async Task ProcessAsync_TorrentMovedOutsideDownloadDirBeforeCleanup_DefersRemoval_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            TorrentDto moved = torrent with { DownloadDir = "/mnt/other" };
+
+            await harness.ProcessAsync(moved, placement, WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.CleanupPathsChanged)));
+            VerifyNoRemoval(harness);
+        }
+
+        [Test]
+        public async Task ProcessAsync_TorrentFileRenamedBeforeCleanup_DefersRemoval_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            TorrentDto renamed = TorrentBuilder.Create(EpisodeName)
+                .WithFile("Severance.S02E03.1080p.WEB-DL.REPACK.mkv", Length)
+                .Build();
+
+            await harness.ProcessAsync(renamed, placement, WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.CleanupPathsChanged)));
+            VerifyNoRemoval(harness);
+        }
+
+        [Test]
+        public async Task ProcessAsync_UnreadableTorrentsInSnapshot_DefersRemoval_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            harness.UnreadableIds.Add(13);
+
+            await harness.ProcessAsync(torrent, placement, WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.CleanupSnapshotIncomplete)));
+            Assert.That(
+                harness.Journal.Messages.Last(),
+                Is.EqualTo("Removal postponed: some torrents in Transmission could not be read, so shared files cannot be ruled out"));
+            VerifyNoRemoval(harness);
+        }
+
+        [Test]
+        public async Task ProcessAsync_RemovalRequested_IdentifiesTorrentByHash_Test() {
+            ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+            TorrentDto torrent = TorrentBuilder.Create(EpisodeName)
+                .WithId(41)
+                .WithHash("0a1b2c3d4e5f60718293a4b5c6d7e8f901234567")
+                .WithFile(EpisodeName, Length)
+                .Build();
+            harness.AddTorrent(torrent);
+
+            await harness.ProcessNewAsync(torrent);
+
+            harness.Transmission.Verify(
+                t => t.RemoveWithDataAsync(
+                    harness.Settings.Transmission,
+                    "0a1b2c3d4e5f60718293a4b5c6d7e8f901234567",
+                    It.IsAny<CancellationToken>()),
+                Times.Once);
+        }
+
+        [Test]
+        public async Task HandleRemovedAsync_SourceFilesLeft_KeepsSourceRemovedFalse_Test() {
+            ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.CleaningSource));
+
+            await harness.PlacementProcessor.HandleRemovedAsync(placement, CancellationToken.None);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.SourceRemoved, Is.False);
+            Assert.That(
+                harness.Journal.Messages.Last(),
+                Is.EqualTo($"Torrent removed from Transmission, source files remain: {Source}"));
+        }
+
+        [Test]
+        public async Task HandleRemovedAsync_TorrentGoneAfterDeferredRemoval_MarksSourceRemoved_Test() {
+            ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+            harness.Transmission
+                .Setup(t => t.RemoveWithDataAsync(It.IsAny<TransmissionConnection>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+                .ThrowsAsync(new TransmissionException(TransmissionDown, null));
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            harness.FileSystem.DeleteFile(Source);
+            await harness.ProcessAsync(torrent, placement);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.SourceFileChanged, ("path", Source))));
+
+            await harness.PlacementProcessor.HandleRemovedAsync(placement, CancellationToken.None);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(placement.SourceRemoved, Is.True);
+            Assert.That(placement.Error, Is.Null);
+            Assert.That(harness.Journal.Messages.Last(), Is.EqualTo("Torrent removed from Transmission"));
+        }
+
+        [Test]
+        public async Task ProcessAsync_TorrentRenamedInTransmission_UpdatesNameAndIdWithoutTouchingUpdatedAt_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            DateTimeOffset updatedAt = placement.UpdatedAt;
+            string[] sources = placement.Files.Select(f => f.Source).ToArray();
+            harness.Time.Advance(TimeSpan.FromHours(3));
+            TorrentDto renamed = torrent with { Name = "Severance S02E03 (renamed)", Id = 58 };
+
+            await harness.ProcessAsync(renamed, placement);
+
+            Assert.That(placement.TorrentName, Is.EqualTo("Severance S02E03 (renamed)"));
+            Assert.That(placement.TorrentId, Is.EqualTo(58));
+            Assert.That(placement.UpdatedAt, Is.EqualTo(updatedAt));
+            Assert.That(placement.Files.Select(f => f.Source), Is.EqualTo(sources));
         }
     }
 }

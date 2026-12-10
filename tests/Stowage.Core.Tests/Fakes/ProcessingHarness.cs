@@ -79,11 +79,15 @@ namespace Stowage.Core.Tests.Fakes {
             }
         }
 
+        TorrentSnapshot Snapshot(TorrentDto torrent) {
+            return new TorrentSnapshot(Torrents.Count == 0 ? [torrent] : Torrents.ToList(), UnreadableIds.ToList());
+        }
+
         public Task ProcessAsync(TorrentDto torrent, Placement? placement, StowageSettings? settings = null) {
             return PlacementProcessor.ProcessAsync(
                 torrent,
                 placement,
-                Torrents.Count == 0 ? [torrent] : Torrents,
+                Snapshot(torrent),
                 settings ?? Settings,
                 CancellationToken.None);
         }
@@ -96,7 +100,7 @@ namespace Stowage.Core.Tests.Fakes {
         public Task RunCommandAsync(Placement placement, PlacementCommandKind kind, Guid? categoryId = null, StowageSettings? settings = null) {
             return CommandProcessor.ProcessAsync(
                 new PlacementCommand(placement.Id, kind, categoryId),
-                Torrents,
+                new TorrentSnapshot(Torrents.ToList(), UnreadableIds.ToList()),
                 settings ?? Settings,
                 CancellationToken.None);
         }

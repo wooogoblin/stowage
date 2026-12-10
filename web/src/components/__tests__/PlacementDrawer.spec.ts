@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { createPinia, setActivePinia } from "pinia";
 import { Dialog, Quasar } from "quasar";
+import { ApiError } from "@/api/client";
 import { placementsApi } from "@/api/placements";
 import type { PlacementDetailDto } from "@/api/types";
 import { usePlacementsStore } from "@/stores/placements";
@@ -165,5 +166,26 @@ describe("PlacementDrawer", () => {
             kind: "Retry",
             categoryId: undefined,
         });
+    });
+
+    it("tells that the download is gone and lets the user close the panel", async () => {
+        api.get.mockRejectedValue(
+            new ApiError(404, "server", {
+                code: "placementNotFound",
+                args: {},
+                message: "Placement not found",
+            })
+        );
+        const store = usePlacementsStore();
+        await store.loadDetail(andor.id);
+        const wrapper = mount(PlacementDrawer, {
+            global: { plugins: [Quasar, withI18n()] },
+        });
+
+        expect(wrapper.find("[role=status]").text()).toBe(
+            "This download is no longer in the list."
+        );
+        await wrapper.find("button[aria-label='Close details']").trigger("click");
+        expect(wrapper.emitted("close")).toHaveLength(1);
     });
 });

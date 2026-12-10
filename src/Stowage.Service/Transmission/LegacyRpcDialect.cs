@@ -34,11 +34,11 @@ namespace Stowage.Service.Transmission {
             });
         }
 
-        public string BuildRemoveRequest(int torrentId) {
+        public string BuildRemoveRequest(string torrentHash) {
             return JsonSerializer.Serialize(new Dictionary<string, object> {
                 ["method"] = "torrent-remove",
                 ["arguments"] = new Dictionary<string, object> {
-                    ["ids"] = new[] { torrentId },
+                    ["ids"] = new[] { torrentHash },
                     ["delete-local-data"] = true
                 }
             });

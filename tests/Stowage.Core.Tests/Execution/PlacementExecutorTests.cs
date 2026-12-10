@@ -482,6 +482,24 @@ namespace Stowage.Core.Tests.Execution {
         }
 
         [Test]
+        public async Task RollbackAsync_SourceDeletedDuringRollback_StopsWithoutDeletingItsCopy_Test() {
+            PlacementFile first = CreateFile(0, action: FileAction.Copy);
+            PlacementFile second = CreateFile(1, SecondSource, SecondDestination, FileAction.Copy);
+            Placement placement = CreatePlacement(first, second);
+            await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
+            fileSystem.AfterOperation(nameof(ILibraryFileSystem.DeleteFile), () => fileSystem.DeleteFile(Source));
+
+            PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
+                () => executor.RollbackAsync(placement, CancellationToken.None));
+
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.RollbackSingleCopy, ("path", Source))));
+            Assert.That(fileSystem.FileExists(Destination), Is.True);
+            Assert.That(fileSystem.FileExists(SecondDestination), Is.False);
+            Assert.That(second.State, Is.EqualTo(PlacementFileState.RolledBack));
+            Assert.That(first.State, Is.EqualTo(PlacementFileState.Installed));
+        }
+
+        [Test]
         public async Task RollbackAsync_SourceDeleted_RefusesToDestroyOnlyCopy_Test() {
             PlacementFile file = CreateFile(0);
             Placement placement = CreatePlacement(file);

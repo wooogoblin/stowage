@@ -126,6 +126,16 @@ show_placement() {
     jq . <<< "$api_body" >&2 || echo "$api_body" >&2
 }
 
+placement_source_removed() {
+    find_placement
+    jq -e '.sourceRemoved == true' <<< "${placement:-null}"
+}
+
+torrent_removed() {
+    local list
+    list=$(transmission_remote -l) && ! grep -qF "$torrent_name" <<< "$list"
+}
+
 rm -rf "$work"
 trap cleanup EXIT
 mkdir -p "$work/lib/Downloads/$torrent_name" "$work/lib/Movies" "$work/config"
@@ -260,6 +270,21 @@ restarted_id=$(jq -r '.id // empty' <<< "${placement:-null}")
 [ "$restarted_id" = "$placement_id" ] && [ "$restarted_status" = "Done" ] \
     || fail "placement after restart: id ${restarted_id:-none}, status ${restarted_status:-none}"
 say "after restart placement $placement_id is still Done"
+
+api GET /api/settings
+expect_status 200 "GET /api/settings before cleanup"
+settings=$(jq -c --arg name "$movies_name" '
+    .categories |= map(if .name == $name then .cleanup = { kind: "Immediately", seedDays: null, ratio: null } else . end)
+' <<< "$api_body")
+api PUT /api/settings "$settings"
+expect_status 200 "PUT /api/settings with cleanup"
+api POST /api/scan
+expect_status 202 "POST /api/scan for cleanup"
+wait_until "placement $placement_id: source removed" placement_source_removed
+wait_until "torrent removed from Transmission" torrent_removed
+[ ! -e "$source_file" ] || fail "source file still exists after cleanup: ${source_file#"$work"/}"
+[ -f "$destination_file" ] || fail "destination file is gone after cleanup: ${destination_file#"$work"/}"
+say "cleanup: torrent removed from Transmission by hash, source file deleted, library copy ${destination_file#"$work"/} kept"
 
 set +e
 negative_output=$(timeout 60 docker run --rm --name "$negative_container" -e STOWAGE_ADMIN_PASSWORD=x "$STOWAGE_IMAGE" 2>&1)
