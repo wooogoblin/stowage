@@ -21,9 +21,20 @@ namespace Stowage.Core.Tests.Planning {
         [TestCase("[1988] Season 08", "", 8)]
         [TestCase("(2019 - ) The.Mandalorian.S03E01", "The Mandalorian", 3)]
         [TestCase("The.Office.(2005).S01E01", "The Office (2005)", 1)]
+        [TestCase("[1971-72] Season 01", "", 1)]
+        [TestCase("1971-1972 Season 01", "", 1)]
+        [TestCase("Columbo (1971 - 1972) Season 01", "Columbo", 1)]
+        [TestCase("Columbo.1971-1978.S02E01", "Columbo", 2)]
+        [TestCase("The.Daily.Show.2024-05-12.S29E50", "The Daily Show 2024-05-12", 29)]
+        [TestCase("Columbo.S01-S10.1080p", "Columbo", null)]
+        [TestCase("Columbo [S01-S10]", "Columbo", null)]
+        [TestCase("Коломбо (Сезон 1)", "Коломбо", 1)]
+        [TestCase("S01-S10", "", null)]
+        [TestCase("Bleach S01 - 05", "Bleach", 1)]
+        [TestCase("Columbo.S01E01-E02", "Columbo", 1)]
         [TestCase("1923.S01E01", "1923", 1)]
         [TestCase("[REC].S01E01", "[REC]", 1)]
-        public void Parse_EpisodeMarker_ReturnsTitleAndSeason_Test(string text, string title, int season) {
+        public void Parse_EpisodeMarker_ReturnsTitleAndSeason_Test(string text, string title, int? season) {
             Assert.That(EpisodeInfoParser.Parse(text), Is.EqualTo(new EpisodeInfo(title, season)));
         }
 

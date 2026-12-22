@@ -84,8 +84,9 @@ namespace Stowage.Core.Planning {
             values.TryAdd(
                 "title",
                 episodes.FirstOrDefault(e => e.Title.Length > 0)?.Title ?? EpisodeInfoParser.GetTorrentTitle(torrentName));
-            if(episodes.Count > 0) {
-                values.TryAdd("season", episodes[0].Season.ToString(CultureInfo.InvariantCulture));
+            int? season = episodes.FirstOrDefault()?.Season;
+            if(season != null) {
+                values.TryAdd("season", season.Value.ToString(CultureInfo.InvariantCulture));
             }
         }
 
