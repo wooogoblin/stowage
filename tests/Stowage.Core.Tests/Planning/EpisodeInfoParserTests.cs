@@ -20,6 +20,7 @@ namespace Stowage.Core.Tests.Planning {
         [TestCase("[1971 – 1972] Season 01", "", 1)]
         [TestCase("[1988] Season 08", "", 8)]
         [TestCase("(2019 - ) The.Mandalorian.S03E01", "The Mandalorian", 3)]
+        [TestCase("The.Office.(2005).S01E01", "The Office (2005)", 1)]
         [TestCase("1923.S01E01", "1923", 1)]
         [TestCase("[REC].S01E01", "[REC]", 1)]
         public void Parse_EpisodeMarker_ReturnsTitleAndSeason_Test(string text, string title, int season) {

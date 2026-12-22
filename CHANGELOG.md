@@ -4,10 +4,15 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- The TV show preset now places files without a season number, with a warning, instead of skipping them. A torrent with no season numbers at all no longer goes to Needs attention, and in Automatic mode it is placed right away. Saved categories keep their setting, and files already placed stay where they are.
+- The warning about names that don't fit the path template now says that the files kept their original folders.
+
 ### Fixed
 
 - Years in brackets before a season or show name (`[1971 - 1972] Season 01`) are no longer used as the show title, so all seasons of a show go into one folder.
-- With **Place as in the torrent**, files without a season number (pilots, specials) go into the show's folder under their original subfolder. The TV show preset now uses this option; existing categories keep their setting.
+- With **Place, keeping the original folders** (formerly **Place as in the torrent**), files without a season number, such as pilots and specials, go into a folder named after the show, under their original subfolder. If episode file names carry a different title than the torrent, that folder can differ from the one with the seasons.
 - Removing a torrent after placement repeats every safety check on each attempt, compares the torrent's current folder and files with the placement, and identifies the torrent by hash.
 - Changing a category's operation (for example, from Move to Hardlink) requires approving the plan again.
 - Rollback works for torrents already removed from Transmission and checks each source again before deleting its library copy.

@@ -492,7 +492,7 @@ namespace Stowage.Service.Tests.Api {
             Assert.That(
                 plan.GetProperty("warning").GetRawText(),
                 Is.EqualTo(
-                    """{"code":"nameMismatch","args":{"category":"Music","count":"1"},"message":"Names did not match the pattern of category \"Music\": 1 file(s) placed as in the torrent."}"""));
+                    """{"code":"nameMismatch","args":{"category":"Music","count":"1"},"message":"The path template of category \"Music\" did not fully match: 1 file(s) kept the original folders."}"""));
             Assert.That(
                 plan.GetProperty("files")[0].GetProperty("destination").GetString(),
                 Is.EqualTo("Music/Artist – 1984 – Album"));

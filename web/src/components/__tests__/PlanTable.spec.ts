@@ -9,7 +9,7 @@ const warning: LocalizedTextDto = {
     code: "nameMismatch",
     args: { category: "Music", count: "3" },
     message:
-        'Names did not match the pattern of category "Music": 3 file(s) placed as in the torrent.',
+        'The path template of category "Music" did not fully match: 3 file(s) kept the original folders.',
 };
 
 function mountTable(props: { warning?: LocalizedTextDto | null }) {
@@ -36,7 +36,7 @@ describe("PlanTable", () => {
 
         const banner = wrapper.get(".plan-warning");
         expect(banner.text()).toBe(
-            'Names did not match the pattern of category "Music": 3 files placed as in the torrent.'
+            'The path template of category "Music" did not fully match: 3 files kept their original folders.'
         );
         expect(banner.classes()).toContain("bg-warning");
         expect(wrapper.find(".q-table").exists()).toBe(true);

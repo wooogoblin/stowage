@@ -113,7 +113,9 @@ namespace Stowage.Core.Planning {
                         string tail = category.KeepSubfolders ? innerPath : fileName;
                         relative = rendered.Path + "/" + tail;
                     } else if(category.NameMismatchPolicy == NameMismatchPolicy.PreserveStructure) {
-                        relative = rendered.ShowFolder == null ? file.Path : rendered.ShowFolder + "/" + innerPath;
+                        relative = rendered.ShowFolder == null || innerPath == file.Path
+                            ? file.Path
+                            : rendered.ShowFolder + "/" + innerPath;
                         preserved = true;
                     } else {
                         return new SkippedFile(file.Path, SkipReason.TemplateFailed, rendered.Error);

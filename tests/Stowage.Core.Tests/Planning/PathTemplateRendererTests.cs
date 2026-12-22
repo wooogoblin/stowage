@@ -123,6 +123,7 @@ namespace Stowage.Core.Tests.Planning {
         [TestCase("{title}/Season {season:00}", "Columbo")]
         [TestCase("Shows/{title}/Season {season:00}", "Shows/Columbo")]
         [TestCase("{title} - Season {season:00}", null)]
+        [TestCase("Shows/{title} - Season {season:00}", null)]
         [TestCase("Season {season:00}/{title}", null)]
         [TestCase("Shows/{season:00}/{title}", null)]
         [TestCase("{title}/{year}", null)]

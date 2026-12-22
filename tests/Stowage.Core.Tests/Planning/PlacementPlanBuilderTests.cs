@@ -640,6 +640,22 @@ namespace Stowage.Core.Tests.Planning {
         }
 
         [Test]
+        public void Build_SingleFileSeriesWithoutSeason_PlacesFileInDestinationRootAndWarns_Test() {
+            TorrentDto torrent = TorrentBuilder.Create("Sicario.2015.1080p.mkv")
+                .In("/downloads")
+                .WithFile("Sicario.2015.1080p.mkv", 12 * TorrentBuilder.GiB)
+                .Build();
+            Category series = Settings.Categories.Single(c => c.Name == "TV Shows") with { Destination = "Series" };
+
+            PlacementPlan plan = PlacementPlanBuilder.Build(torrent, series, Settings);
+
+            Assert.That(plan.Files.Select(f => f.Destination), Is.EqualTo(new[] { "Series/Sicario.2015.1080p.mkv" }));
+            Assert.That(
+                plan.Warning,
+                Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "TV Shows"), ("count", "1"))));
+        }
+
+        [Test]
         public void Build_NonTemplateLayout_HasNoWarning_Test() {
             Assert.That(PlacementPlanBuilder.Build(Movie().Build(), Movies, Settings).Warning, Is.Null);
         }
