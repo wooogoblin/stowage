@@ -615,6 +615,47 @@ namespace Stowage.Core.Tests.Planning {
         }
 
         [Test]
+        public void Build_SeriesFolderWithoutSeason_PlacesItInsideShowFolderAndWarns_Test() {
+            TorrentDto torrent = TorrentBuilder.Create("[1968 - 1972] Columbo")
+                .In("/downloads")
+                .WithFile("[1968 - 1972] Columbo/[1968 - 1971] Pilots/01 Prescription Murder.mkv", 8 * TorrentBuilder.GiB)
+                .WithFile("[1968 - 1972] Columbo/[1971 - 1972] Season 01/01 Murder by the Book.mkv", 6 * TorrentBuilder.GiB)
+                .WithFile("[1968 - 1972] Columbo/[1972 - 1973] Season 02/01 Etude in Black.mkv", 7 * TorrentBuilder.GiB)
+                .Build();
+            Category series = Settings.Categories.Single(c => c.Name == "TV Shows") with { Destination = "Series" };
+
+            PlacementPlan plan = PlacementPlanBuilder.Build(torrent, series, Settings);
+
+            Assert.That(
+                plan.Files.Select(f => f.Destination),
+                Is.EqualTo(new[] {
+                    "Series/Columbo/[1968 - 1971] Pilots/01 Prescription Murder.mkv",
+                    "Series/Columbo/Season 01/01 Murder by the Book.mkv",
+                    "Series/Columbo/Season 02/01 Etude in Black.mkv"
+                }));
+            Assert.That(plan.CoversAllFiles, Is.True);
+            Assert.That(
+                plan.Warning,
+                Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "TV Shows"), ("count", "1"))));
+        }
+
+        [Test]
+        public void Build_SingleFileSeriesWithoutSeason_PlacesFileInDestinationRootAndWarns_Test() {
+            TorrentDto torrent = TorrentBuilder.Create("Sicario.2015.1080p.mkv")
+                .In("/downloads")
+                .WithFile("Sicario.2015.1080p.mkv", 12 * TorrentBuilder.GiB)
+                .Build();
+            Category series = Settings.Categories.Single(c => c.Name == "TV Shows") with { Destination = "Series" };
+
+            PlacementPlan plan = PlacementPlanBuilder.Build(torrent, series, Settings);
+
+            Assert.That(plan.Files.Select(f => f.Destination), Is.EqualTo(new[] { "Series/Sicario.2015.1080p.mkv" }));
+            Assert.That(
+                plan.Warning,
+                Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "TV Shows"), ("count", "1"))));
+        }
+
+        [Test]
         public void Build_NonTemplateLayout_HasNoWarning_Test() {
             Assert.That(PlacementPlanBuilder.Build(Movie().Build(), Movies, Settings).Warning, Is.Null);
         }

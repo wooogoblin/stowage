@@ -73,7 +73,7 @@ describe("CategoryEditor template block", () => {
             namePattern: "(?<artist>.+)",
             keepSubfolders: true,
             matchEachFile: true,
-            nameMismatchPolicy: "PreserveStructure",
+            nameMismatchPolicy: "Skip",
         });
         const wrapper = mountEditor(category);
 
@@ -83,7 +83,7 @@ describe("CategoryEditor template block", () => {
         expect(category.namePattern).toBe("");
         expect(category.matchEachFile).toBe(false);
         expect(category.keepSubfolders).toBe(false);
-        expect(category.nameMismatchPolicy).toBe("Skip");
+        expect(category.nameMismatchPolicy).toBe("PreserveStructure");
     });
 
     it("offers the four presets", () => {

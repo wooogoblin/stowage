@@ -172,6 +172,14 @@ const tokenPattern = /\{([A-Za-z][A-Za-z0-9]*)(:00)?\}/g;
 interface Rendered {
     path?: string;
     error?: LocalizedTextDto;
+    showFolder?: string;
+}
+
+function withoutYears(name: string): string {
+    const years = String.raw`(?:19|20)\d{2}(?:\s*[-–—]\s*(?:(?:19|20)\d{2})?)?`;
+    return (
+        name.replace(new RegExp(String.raw`^\s*(?:\[${years}\]|\(${years}\))[ ._-]*`), "") || name
+    );
 }
 
 function normalizeValue(value: string): string {
@@ -200,32 +208,44 @@ function renderTemplate(category: Category, torrentName: string, filePath: strin
         values.set("name", torrentName);
     }
     if (!values.has("title")) {
-        values.set("title", titleOf(torrentName));
+        values.set("title", titleOf(withoutYears(torrentName)));
     }
     const season = /S(\d{1,2})/i.exec(filePath) ?? /Season[ ._](\d{1,2})/i.exec(filePath);
     if (season && !values.has("season")) {
         values.set("season", String(Number(season[1])));
     }
     let failure: LocalizedTextDto | undefined;
-    const path = category.template.replace(tokenPattern, (_all, name: string, padded?: string) => {
-        const value = values.get(name);
-        if (failure) {
-            return "";
-        }
-        if (value === undefined) {
-            failure = text("tokenNoValue", { token: `{${name}}`, name: subject });
-            return "";
-        }
-        if (padded) {
-            if (!/^\d+$/.test(value)) {
-                failure = text("tokenNotNumber", { token: `{${name}}`, value });
+    let showFolder: string | undefined;
+    const path = category.template.replace(
+        tokenPattern,
+        (_all, name: string, padded: string | undefined, offset: number) => {
+            const value = values.get(name);
+            if (failure) {
                 return "";
             }
-            return String(Number(value)).padStart(2, "0");
+            if (value === undefined) {
+                failure = text("tokenNoValue", { token: `{${name}}`, name: subject });
+                const folder = category.template.slice(0, offset).split("/").slice(0, -1).join("/");
+                if (name === "season" && folder.includes("{title}")) {
+                    showFolder = renderTemplate(
+                        { ...category, template: folder },
+                        torrentName,
+                        filePath
+                    ).path;
+                }
+                return "";
+            }
+            if (padded) {
+                if (!/^\d+$/.test(value)) {
+                    failure = text("tokenNotNumber", { token: `{${name}}`, value });
+                    return "";
+                }
+                return String(Number(value)).padStart(2, "0");
+            }
+            return value.replace(/[/\\:]/g, "_");
         }
-        return value.replace(/[/\\:]/g, "_");
-    });
-    return failure ? { error: failure } : { path };
+    );
+    return failure ? { error: failure, showFolder } : { path };
 }
 
 function buildPlan(subject: Subject, category: Category): PlacementPlan {
@@ -275,6 +295,9 @@ function buildPlan(subject: Subject, category: Category): PlacementPlan {
                     : baseName;
                 relative = `${rendered.path}/${tail}`;
             } else if (category.nameMismatchPolicy === "PreserveStructure") {
+                if (rendered.showFolder && file.path.includes("/")) {
+                    relative = `${rendered.showFolder}/${file.path.slice(file.path.indexOf("/") + 1)}`;
+                }
                 preserved++;
             } else {
                 skipped.push({

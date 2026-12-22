@@ -218,7 +218,7 @@ namespace Stowage.Core.Tests.Processing {
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
                     "Torrent found",
-                    "Names did not match the pattern of category \"Movies\": 1 file(s) placed as in the torrent.",
+                    "The path template of category \"Movies\" did not fully match: 1 file(s) kept the original folders.",
                     "Plan updated"
                 }));
         }
@@ -655,7 +655,7 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         const string MismatchedAlbum = "Pink Floyd – 1979 – The Wall";
-        const string MismatchWarning = "Names did not match the pattern of category \"Music\": 1 file(s) placed as in the torrent.";
+        const string MismatchWarning = "The path template of category \"Music\" did not fully match: 1 file(s) kept the original folders.";
 
         static TorrentDto MismatchedAlbumTorrent() {
             return TorrentBuilder.Create(MismatchedAlbum)

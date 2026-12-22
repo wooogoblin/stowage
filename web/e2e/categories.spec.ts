@@ -121,7 +121,7 @@ test.describe("categories", () => {
     test.describe("template with a name pattern", () => {
         const mismatchedName = "Artist – 1984 – Album";
         const skipPolicy = "Do not place: the torrent goes to Needs attention";
-        const preservePolicy = "Place as in the torrent";
+        const preservePolicy = "Place, keeping the original folders";
 
         async function openMusicTemplate(page: Page): Promise<void> {
             await categoryItem(page, "Music").click();
@@ -177,7 +177,7 @@ test.describe("categories", () => {
             await expect(page.locator(".plan-warning")).toHaveCount(0);
         });
 
-        test("a mismatched name with Place as in the torrent keeps the torrent path and warns", async ({
+        test("a mismatched name with Place, keeping the original folders keeps the torrent path and warns", async ({
             page,
         }) => {
             await openMusicTemplate(page);
@@ -186,7 +186,7 @@ test.describe("categories", () => {
             await previewByName(page, mismatchedName);
             await expect(page.getByText("Music/Artist – 1984 – Album")).toBeVisible();
             await expect(page.locator(".plan-warning")).toHaveText(
-                'Names did not match the pattern of category "Music": 1 file placed as in the torrent.'
+                'The path template of category "Music" did not fully match: 1 file kept its original folder.'
             );
         });
 

@@ -102,7 +102,7 @@ namespace Stowage.Service.Tests.Cli {
                 "Artist – 1984 – Album → Music (Rule \"Music\")",
                 "  Downloads/Artist – 1984 – Album/01.flac → Music/Artist – 1984 – Album/01.flac",
                 "  skipped Artist – 1984 – Album/cover.jpg (Extra)",
-                "  warning: Names did not match the pattern of category \"Music\": 1 file(s) placed as in the torrent.",
+                "  warning: The path template of category \"Music\" did not fully match: 1 file(s) kept the original folders.",
                 ""
             }));
         }

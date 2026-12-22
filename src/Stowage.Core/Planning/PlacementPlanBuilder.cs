@@ -107,12 +107,15 @@ namespace Stowage.Core.Planning {
                     relative = fileName;
                     break;
                 case CategoryLayout.Template:
+                    string innerPath = file.Path[(file.Path.IndexOf('/') + 1)..];
                     TemplateRenderResult rendered = PathTemplateRenderer.Render(category, torrent.Name, file.Path);
                     if(rendered.Error == null) {
-                        string tail = category.KeepSubfolders ? file.Path[(file.Path.IndexOf('/') + 1)..] : fileName;
+                        string tail = category.KeepSubfolders ? innerPath : fileName;
                         relative = rendered.Path + "/" + tail;
                     } else if(category.NameMismatchPolicy == NameMismatchPolicy.PreserveStructure) {
-                        relative = file.Path;
+                        relative = rendered.ShowFolder == null || innerPath == file.Path
+                            ? file.Path
+                            : rendered.ShowFolder + "/" + innerPath;
                         preserved = true;
                     } else {
                         return new SkippedFile(file.Path, SkipReason.TemplateFailed, rendered.Error);

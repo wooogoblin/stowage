@@ -63,14 +63,14 @@ describe("plural forms", () => {
             code: "nameMismatch",
             args: { category: "Music", count: "21" },
             message:
-                'Names did not match the pattern of category "Music": 21 file(s) placed as in the torrent.',
+                'The path template of category "Music" did not fully match: 21 file(s) kept the original folders.',
         };
         expect(localize(text)).toBe(
-            "Имя не подошло под разбор категории «Music»: 21 файл разложен как в раздаче."
+            "Шаблон категории «Music» подошёл не полностью: 21 файл сохранил исходную папку."
         );
         withI18n();
         expect(localize(text)).toBe(
-            'Names did not match the pattern of category "Music": 21 files placed as in the torrent.'
+            'The path template of category "Music" did not fully match: 21 files kept their original folders.'
         );
     });
 

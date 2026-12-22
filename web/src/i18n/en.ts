@@ -180,7 +180,7 @@ const en = {
     },
     nameMismatch: {
         Skip: "Do not place: the torrent goes to Needs attention",
-        PreserveStructure: "Place as in the torrent",
+        PreserveStructure: "Place, keeping the original folders",
     },
     skipReason: {
         NotWanted: "File is not downloaded",
@@ -473,7 +473,7 @@ const en = {
         duplicateDestination: "Two files map to the same path: {path}.",
         directoryClash: "File {path} has the same path as a folder of another file.",
         nameMismatch:
-            'Names did not match the pattern of category "{category}": {count} file placed as in the torrent. | Names did not match the pattern of category "{category}": {count} files placed as in the torrent.',
+            'The path template of category "{category}" did not fully match: {count} file kept its original folder. | The path template of category "{category}" did not fully match: {count} files kept their original folders.',
         moveNeedsAllFiles: "Move requires placing every file of the torrent: {count} skipped.",
         namePatternTimeout: "Name parsing took longer than 100 ms",
         namePatternMismatch:

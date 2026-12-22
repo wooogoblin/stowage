@@ -100,6 +100,7 @@ function rule(
 }
 
 export function createSettings(): StowageSettings {
+    const seriesPreset = templatePresets.find(preset => preset.key === "series")!.fields;
     const musicPreset = templatePresets.find(preset => preset.key === "music")!.fields;
     const categories: Category[] = [
         category(
@@ -107,9 +108,10 @@ export function createSettings(): StowageSettings {
             "TV Shows",
             "VIDEO/Series",
             "Template",
-            "{title}/Season {season:00}",
+            seriesPreset.template,
             [],
-            true
+            true,
+            seriesPreset
         ),
         category(moviesId, "Movies", "VIDEO/Movies", "PreserveStructure", "", [], true),
         category(

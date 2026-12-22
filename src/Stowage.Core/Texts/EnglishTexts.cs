@@ -15,7 +15,7 @@ namespace Stowage.Core.Texts {
             [TextCodes.DuplicateDestination] = "Two files map to the same path: {path}.",
             [TextCodes.DirectoryClash] = "File {path} has the same path as a folder of another file.",
             [TextCodes.NameMismatch] =
-                "Names did not match the pattern of category \"{category}\": {count} file(s) placed as in the torrent.",
+                "The path template of category \"{category}\" did not fully match: {count} file(s) kept the original folders.",
             [TextCodes.MoveNeedsAllFiles] = "Move requires placing every file of the torrent: {count} skipped.",
 
             [TextCodes.NamePatternTimeout] = "Name parsing took longer than 100 ms",

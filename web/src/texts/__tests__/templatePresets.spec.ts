@@ -18,7 +18,7 @@ describe("templatePresets", () => {
                 namePattern: "",
                 matchEachFile: false,
                 keepSubfolders: false,
-                nameMismatchPolicy: "Skip",
+                nameMismatchPolicy: "PreserveStructure",
             },
             {
                 template: "{title} ({year})",

@@ -135,7 +135,7 @@ namespace Stowage.Core.Tests.Processing {
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
                     "Torrent found",
-                    "Names did not match the pattern of category \"Movies\": 2 file(s) placed as in the torrent.",
+                    "The path template of category \"Movies\" did not fully match: 2 file(s) kept the original folders.",
                     "Category chosen manually: Movies"
                 }));
         }
@@ -152,7 +152,7 @@ namespace Stowage.Core.Tests.Processing {
                 harness.Journal.Messages,
                 Is.EqualTo(new[] {
                     "Torrent found",
-                    "Names did not match the pattern of category \"Movies\": 2 file(s) placed as in the torrent.",
+                    "The path template of category \"Movies\" did not fully match: 2 file(s) kept the original folders.",
                     "Category chosen manually: Movies",
                     "Placing started",
                     "Files placed: 2, skipped: 0"
