@@ -57,6 +57,8 @@ const en = {
         needsAttention: "Needs attention",
         unsaved: "Unsaved changes",
         modeBadge: "Processing mode, go to settings",
+        staleData: "The page may show outdated data.",
+        openSettings: "Open settings →",
     },
     login: {
         prompt: "Enter the admin password",
@@ -78,7 +80,7 @@ const en = {
         transmissionWorks: "Transmission connection works",
         transmissionUrl: "Set the Transmission URL",
         source: "Download folder found",
-        categories: "Categories have folders, hardlinks work",
+        categories: "Category folders are ready",
         plans: "Review the plans in dry run",
         mode: "Turn on placing",
     },
@@ -136,6 +138,8 @@ const en = {
         seedDays: "Seeding days",
         ratio: "Ratio",
         notUsed: "Empty means not used",
+        needsAllFiles:
+            "Works only when every file of the torrent was placed. A skipped sample or .nfo keeps the torrent in Transmission.",
     },
     collision: {
         Fail: "Stop with an error",
@@ -252,6 +256,7 @@ const en = {
         approveAllTitle: "Approve all",
         approveAllMessage:
             "Place {torrents} into the library? You can roll back each one from its details.",
+        removalPostponed: "Removal from Transmission postponed: {reason}",
     },
     drawer: {
         loading: "Loading…",
@@ -269,6 +274,8 @@ const en = {
         rollbackMessage:
             "Remove {files} from the library? Source files in the download folder stay untouched.",
         rollbackOk: "Roll back",
+        cleanupBlocked:
+            "Stowage will not remove this torrent from Transmission: some of its files were not placed.",
     },
     plan: {
         noFiles: "No files in the plan",
@@ -323,10 +330,11 @@ const en = {
         moveNoCleanup: "Cleanup does not apply to Move: the torrent is removed right away.",
         folderNotSet: "No folder set",
         folderNotChecked: "The folder has not been checked yet",
-        folderMissing: "The folder does not exist: Stowage creates it when placing",
+        folderMissing: "The folder does not exist",
         folderNotWritable: "The folder exists but is not writable: check permissions and PUID/PGID",
         folderNoHardlink: "The folder is writable, but hardlinks do not work: choose Copy",
         folderOk: "The folder exists, is writable and hardlinks work",
+        folderOkCopy: "The folder exists and is writable",
     },
     categoryPreview: {
         title: "Preview",

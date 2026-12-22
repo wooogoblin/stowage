@@ -4,7 +4,7 @@ import { createPinia, setActivePinia } from "pinia";
 import { Dialog, Quasar } from "quasar";
 import { ApiError } from "@/api/client";
 import { placementsApi } from "@/api/placements";
-import type { PlacementDetailDto } from "@/api/types";
+import type { PlacementDetailDto, PlacementStatus } from "@/api/types";
 import { usePlacementsStore } from "@/stores/placements";
 import PlacementDrawer from "../PlacementDrawer.vue";
 import { withI18n } from "@/test/i18n";
@@ -49,6 +49,7 @@ const andor: PlacementDetailDto = {
     updatedAt: "2026-12-02T17:24:34Z",
     action: "Hardlink",
     coversAllFiles: true,
+    cleanupBlocked: false,
     files: [
         {
             source: "VIDEO/Downloads/Andor.S02.1080p.DSNP.WEB-DL/Andor.S02E01.1080p.WEB-DL.mkv",
@@ -167,6 +168,41 @@ describe("PlacementDrawer", () => {
             categoryId: undefined,
         });
     });
+
+    it("warns that the torrent will not be removed", () => {
+        const wrapper = mountDrawer({ ...andor, cleanupBlocked: true });
+
+        expect(wrapper.get(".text-warning").text()).toBe(
+            "Stowage will not remove this torrent from Transmission: some of its files were not placed."
+        );
+    });
+
+    it("has no removal warning when nothing blocks it", () => {
+        const wrapper = mountDrawer(andor);
+
+        expect(wrapper.text()).not.toContain("Stowage will not remove this torrent");
+    });
+
+    it.each<PlacementStatus>(["Done", "CleaningSource"])(
+        "shows the error of a %s placement as a postponed removal",
+        status => {
+            const wrapper = mountDrawer({
+                ...andor,
+                status,
+                error: {
+                    code: "cleanupSnapshotIncomplete",
+                    args: {},
+                    message: "some torrents could not be read",
+                },
+            });
+
+            const banner = wrapper.get(".q-banner");
+            expect(banner.text()).toBe(
+                "Removal from Transmission postponed: some torrents in Transmission could not be read, so shared files cannot be ruled out"
+            );
+            expect(banner.classes()).toContain("bg-warning");
+        }
+    );
 
     it("tells that the download is gone and lets the user close the panel", async () => {
         api.get.mockRejectedValue(

@@ -205,6 +205,7 @@ export interface PlacementFileDto {
 export interface PlacementDetailDto extends PlacementSummaryDto {
     action: FileAction;
     coversAllFiles: boolean;
+    cleanupBlocked: boolean;
     files: PlacementFileDto[];
     skippedFiles: SkippedFile[];
     journal: JournalEntry[];

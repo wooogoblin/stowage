@@ -90,6 +90,7 @@ import { useDiagnosticsStore } from "@/stores/diagnostics";
 import { useSettingsStore } from "@/stores/settings";
 import { describeError } from "@/utils/describeError";
 import { errorsUnder, stripPrefix } from "@/utils/fieldErrors";
+import { folderState } from "@/utils/folderCheck";
 import { newGuid } from "@/utils/guid";
 
 const { t } = useI18n();
@@ -133,16 +134,13 @@ function problemFor(id: string, index: number): string | null {
     }
     const info = diagnostics.forCategory(id);
     const category = settings.draft?.categories[index];
-    if (!info || !category?.destination) {
+    if (!info || !category || folderState(category, info) !== "problem") {
         return null;
     }
-    if (!info.exists || !info.writable) {
-        return info.message ? localize(info.message) : t("categories.notWritable");
+    if (info.message) {
+        return localize(info.message);
     }
-    if (category.action === "Hardlink" && !info.hardlinkSupported) {
-        return info.message ? localize(info.message) : t("categories.noHardlink");
-    }
-    return null;
+    return info.exists && info.writable ? t("categories.noHardlink") : t("categories.notWritable");
 }
 
 function add(): void {

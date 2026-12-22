@@ -13,12 +13,14 @@ namespace Stowage.Core.Tests.Facades {
         InMemorySettingsRepository repository = null!;
         SettingsFacade facade = null!;
         ScanState scanState = null!;
+        PlacementCommandQueue queue = null!;
 
         [SetUp]
         public void SetUp() {
             scanState = new ScanState { TransmissionVersion = "4.0.6" };
+            queue = new PlacementCommandQueue();
             repository = new InMemorySettingsRepository(TestSettings.Create(ProcessingMode.DryRun));
-            facade = new SettingsFacade(repository, scanState);
+            facade = new SettingsFacade(repository, scanState, queue);
         }
 
         static string Serialize(StowageSettings settings) {
@@ -40,7 +42,7 @@ namespace Stowage.Core.Tests.Facades {
         [Test]
         public async Task GetAsync_NoPassword_ReturnsEmptyPassword_Test() {
             repository = new InMemorySettingsRepository(WithPassword(TestSettings.Create(ProcessingMode.DryRun), ""));
-            facade = new SettingsFacade(repository, scanState);
+            facade = new SettingsFacade(repository, scanState, queue);
 
             StowageSettings settings = await facade.GetAsync(CancellationToken.None);
 
@@ -59,22 +61,36 @@ namespace Stowage.Core.Tests.Facades {
                 Is.EqualTo(new TransmissionConnection("http://192.168.1.47:9091/transmission/rpc", "media", "s3cret")));
         }
 
-        [TestCase("http://192.168.1.48:9091/transmission/rpc", "media")]
-        [TestCase("http://192.168.1.47:9091/transmission/rpc", "admin")]
-        public async Task SaveAsync_ConnectionChanged_ResetsTransmissionVersion_Test(string url, string user) {
-            StowageSettings changed = repository.Current with { Transmission = new TransmissionConnection(url, user, null) };
+        [TestCase("http://192.168.1.48:9091/transmission/rpc", "media", null)]
+        [TestCase("http://192.168.1.47:9091/transmission/rpc", "admin", null)]
+        [TestCase("http://192.168.1.47:9091/transmission/rpc", "media", "n3w-secret")]
+        public async Task SaveAsync_ConnectionChanged_ForgetsConnectionStateAndRequestsScan_Test(string url, string user, string? password) {
+            scanState.TransmissionConnected = true;
+            scanState.TransmissionError = new LocalizedText(TextCodes.TransmissionUnavailable, ("error", "Connection refused"));
+            Task wait = queue.WaitAsync(Timeout.InfiniteTimeSpan, CancellationToken.None);
+            StowageSettings changed = repository.Current with { Transmission = new TransmissionConnection(url, user, password) };
 
             await facade.SaveAsync(changed, CancellationToken.None);
 
+            await wait.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(scanState.TransmissionConnected, Is.False);
+            Assert.That(scanState.TransmissionError, Is.Null);
             Assert.That(scanState.TransmissionVersion, Is.Null);
         }
 
         [Test]
-        public async Task SaveAsync_ConnectionUnchanged_KeepsTransmissionVersion_Test() {
-            StowageSettings changed = WithPassword(repository.Current, "n3w-secret") with { RetentionDays = 30 };
+        public async Task SaveAsync_ConnectionUnchanged_KeepsConnectionStateAndRequestsNoScan_Test() {
+            LocalizedText error = new(TextCodes.TransmissionUnavailable, ("error", "Connection refused"));
+            scanState.TransmissionConnected = true;
+            scanState.TransmissionError = error;
+            Task wait = queue.WaitAsync(Timeout.InfiniteTimeSpan, CancellationToken.None);
+            StowageSettings changed = WithPassword(repository.Current, null) with { RetentionDays = 30 };
 
             await facade.SaveAsync(changed, CancellationToken.None);
 
+            Assert.That(wait.IsCompleted, Is.False);
+            Assert.That(scanState.TransmissionConnected, Is.True);
+            Assert.That(scanState.TransmissionError, Is.EqualTo(error));
             Assert.That(scanState.TransmissionVersion, Is.EqualTo("4.0.6"));
         }
 

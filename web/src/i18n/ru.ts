@@ -59,6 +59,8 @@ const ru: MessageSchema = {
         needsAttention: "Нужно внимание",
         unsaved: "Есть несохранённые изменения",
         modeBadge: "Режим работы, перейти в настройки",
+        staleData: "Данные на странице могут быть устаревшими.",
+        openSettings: "Открыть настройки →",
     },
     login: {
         prompt: "Введите пароль администратора",
@@ -80,7 +82,7 @@ const ru: MessageSchema = {
         transmissionWorks: "Связь с Transmission работает",
         transmissionUrl: "Укажите адрес Transmission",
         source: "Папка загрузок найдена",
-        categories: "У категорий указаны папки, хардлинк работает",
+        categories: "Папки категорий готовы",
         plans: "Посмотрите планы в пробном режиме",
         mode: "Включите раскладку",
     },
@@ -141,6 +143,8 @@ const ru: MessageSchema = {
         seedDays: "Дней раздачи",
         ratio: "Ратио",
         notUsed: "Пусто — не учитывать",
+        needsAllFiles:
+            "Работает, только если разложены все файлы торрента. Из-за пропущенного sample или .nfo торрент останется в Transmission.",
     },
     collision: {
         Fail: "Остановиться с ошибкой",
@@ -257,6 +261,7 @@ const ru: MessageSchema = {
         approveAllTitle: "Разложить все",
         approveAllMessage:
             "Разложить {torrents} в библиотеку? Откатить можно по одной из деталей раздачи.",
+        removalPostponed: "Удаление из Transmission отложено: {reason}",
     },
     drawer: {
         loading: "Загружаю…",
@@ -273,6 +278,8 @@ const ru: MessageSchema = {
         rollbackTitle: "Откатить раскладку",
         rollbackMessage: "Убрать {files} из библиотеки? Исходные файлы в загрузках не трогаются.",
         rollbackOk: "Откатить",
+        cleanupBlocked:
+            "Stowage не удалит этот торрент из Transmission: часть его файлов не разложена.",
     },
     plan: {
         noFiles: "Файлов в плане нет",
@@ -327,11 +334,12 @@ const ru: MessageSchema = {
         moveNoCleanup: "Для «Переместить» очистка не используется: раздача удаляется сразу.",
         folderNotSet: "Папка не указана",
         folderNotChecked: "Проверка папки ещё не выполнялась",
-        folderMissing: "Папки нет: Stowage создаст её при раскладке",
+        folderMissing: "Папки нет",
         folderNotWritable: "Папка есть, но запись запрещена: проверьте права и PUID/PGID",
         folderNoHardlink:
             "Папка есть, запись разрешена, но хардлинк не работает: выберите действие «Копия»",
         folderOk: "Папка есть, запись разрешена, хардлинк работает",
+        folderOkCopy: "Папка есть, запись разрешена",
     },
     categoryPreview: {
         title: "Предпросмотр",

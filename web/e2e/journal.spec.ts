@@ -24,6 +24,21 @@ test.describe("journal", () => {
         );
     });
 
+    test("a series of failed requests is reported once", async ({ page }) => {
+        let failures = 0;
+        await page.route("**/api/journal**", route => {
+            failures += 1;
+            return route.abort();
+        });
+        const search = page.getByLabel("Search text and torrent");
+        await search.fill("Powerslave");
+        await expect.poll(() => failures).toBe(1);
+        await search.fill("Andor");
+        await expect.poll(() => failures).toBe(2);
+        await expect(page.locator(".q-notification")).toHaveCount(1);
+        await expect(page.locator(".q-notification__badge")).toHaveCount(0);
+    });
+
     test("a torrent link opens its details", async ({ page }) => {
         await page.getByLabel("Search text and torrent").fill("Dune.Part.Two");
         await page

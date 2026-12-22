@@ -44,13 +44,21 @@
             <div v-if="detail.destinationRoot" class="text-caption mono wrap-path q-mt-xs">
                 {{ detail.destinationRoot }}
             </div>
+            <div v-if="detail.cleanupBlocked" class="text-caption text-warning q-mt-xs">
+                {{ t("drawer.cleanupBlocked") }}
+            </div>
             <q-banner
                 v-if="detail.error && !sameText(detail.error, detail.reason)"
                 dense
                 rounded
-                class="bg-negative text-white q-mt-sm"
+                class="q-mt-sm"
+                :class="removalPostponed ? 'bg-warning text-black' : 'bg-negative text-white'"
             >
-                {{ localize(detail.error) }}
+                {{
+                    removalPostponed
+                        ? t("placements.removalPostponed", { reason: localize(detail.error) })
+                        : localize(detail.error)
+                }}
             </q-banner>
         </div>
         <div class="q-px-md q-pb-md">
@@ -186,6 +194,9 @@ const previewErrorText = computed(() =>
 );
 
 const detail = computed(() => placements.detail);
+const removalPostponed = computed(
+    () => detail.value?.status === "Done" || detail.value?.status === "CleaningSource"
+);
 const canAssign = computed(() => !!detail.value?.availableActions.includes("AssignCategory"));
 const buttonActions = computed(
     () => detail.value?.availableActions.filter(kind => kind !== "AssignCategory") ?? []

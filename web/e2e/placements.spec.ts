@@ -7,6 +7,7 @@ import {
     isMobile,
     placementRow,
     placementRows,
+    postponeRemoval,
     setMode,
     signIn,
     test,
@@ -27,6 +28,15 @@ test.describe("downloads", () => {
         ).toContainText("Failed");
         await expect(placementRow(page, "Blade.Runner.2049.2017.1080p.BluRay.BDMV")).toContainText(
             "Needs review"
+        );
+    });
+
+    test("a postponed removal is visible in the list", async ({ page }) => {
+        await postponeRemoval(page, "Andor.S02.1080p.DSNP.WEB-DL");
+        await page.reload();
+        await filterChip(page, "Placed").click();
+        await expect(placementRow(page, "Andor.S02.1080p.DSNP.WEB-DL")).toContainText(
+            "Removal from Transmission postponed: some torrents in Transmission could not be read"
         );
     });
 

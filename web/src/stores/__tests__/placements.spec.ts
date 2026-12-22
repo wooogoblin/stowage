@@ -104,6 +104,44 @@ describe("placements store", () => {
         expect(store.selectedId).toBeNull();
     });
 
+    it("reports a series of list failures once", async () => {
+        api.list.mockRejectedValue(new ApiError(0, "noConnection"));
+        const store = usePlacementsStore();
+
+        await store.refresh();
+        await store.refresh();
+
+        expect(notifyError).toHaveBeenCalledTimes(1);
+    });
+
+    it("reports a new failure after a successful request", async () => {
+        const failure = new ApiError(0, "noConnection");
+        api.list
+            .mockRejectedValueOnce(failure)
+            .mockResolvedValueOnce([])
+            .mockRejectedValueOnce(failure);
+        const store = usePlacementsStore();
+
+        await store.refresh();
+        await store.refresh();
+        await store.refresh();
+
+        expect(notifyError).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the details and does not request them when the list fails", async () => {
+        api.get.mockResolvedValue(detailOf(otherId));
+        const store = usePlacementsStore();
+        await store.loadDetail(otherId);
+        api.get.mockClear();
+        api.list.mockRejectedValue(new ApiError(0, "noConnection"));
+
+        await store.refresh();
+
+        expect(api.get).not.toHaveBeenCalled();
+        expect(store.detail?.id).toBe(otherId);
+    });
+
     it("shows other errors and keeps requesting the details", async () => {
         const failure = new ApiError(500, "server");
         api.get.mockRejectedValue(failure);

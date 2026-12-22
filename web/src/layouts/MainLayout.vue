@@ -17,10 +17,10 @@
                     <q-icon
                         name="sym_o_circle"
                         size="14px"
-                        :color="connected ? 'positive' : 'negative'"
-                        :aria-label="connected ? t('layout.connected') : t('layout.unavailable')"
+                        :color="connection.color"
+                        :aria-label="connection.label"
                     />
-                    <q-tooltip>{{ connectionTooltip }}</q-tooltip>
+                    <q-tooltip>{{ connection.tooltip }}</q-tooltip>
                 </span>
                 <span class="gt-sm tabular q-mr-md">{{
                     t("layout.lastScan", { time: lastScan })
@@ -53,6 +53,23 @@
                     @click="logout"
                 />
             </q-toolbar>
+            <q-banner v-if="status.error" dense class="bg-negative text-white" role="alert">
+                {{ describeError(status.error) }}. {{ t("layout.staleData") }}
+            </q-banner>
+            <q-banner
+                v-else-if="transmissionError"
+                dense
+                class="bg-negative text-white"
+                role="alert"
+            >
+                {{ transmissionError }}
+                <router-link
+                    :to="{ name: 'settings', hash: '#transmission' }"
+                    class="text-white text-weight-medium"
+                >
+                    {{ t("layout.openSettings") }}
+                </router-link>
+            </q-banner>
             <q-banner v-if="status.status?.mode === 'DryRun'" dense class="bg-warning text-black">
                 {{ t("layout.dryRunBanner") }}
                 <router-link :to="{ name: 'settings' }" class="text-black text-weight-medium">
@@ -120,6 +137,7 @@ import { localize } from "@/i18n";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
 import { useStatusStore } from "@/stores/status";
+import { describeError } from "@/utils/describeError";
 import { formatRelativeTime } from "@/utils/formatRelativeTime";
 
 const status = useStatusStore();
@@ -135,18 +153,40 @@ const version = ref<string | null>(null);
 const now = ref(new Date());
 let clock: ReturnType<typeof setInterval> | null = null;
 
-const connected = computed(() => status.status?.transmission.connected ?? false);
-const connectionTooltip = computed(() => {
+const connection = computed(() => {
+    if (status.error) {
+        const message = describeError(status.error);
+        return { color: "negative", label: message, tooltip: message };
+    }
     const transmission = status.status?.transmission;
-    if (!transmission) {
-        return t("layout.notChecked");
+    if (transmission?.connected) {
+        return {
+            color: "positive",
+            label: t("layout.connected"),
+            tooltip: t("layout.connectedVersion", {
+                version: transmission.version ?? t("layout.versionUnknown"),
+            }),
+        };
     }
-    if (transmission.connected) {
-        return t("layout.connectedVersion", {
-            version: transmission.version ?? t("layout.versionUnknown"),
-        });
+    if (transmission?.error) {
+        return {
+            color: "negative",
+            label: t("layout.unavailable"),
+            tooltip: localize(transmission.error),
+        };
     }
-    return transmission.error ? localize(transmission.error) : t("layout.unavailable");
+    return { color: "grey-5", label: t("layout.notChecked"), tooltip: t("layout.notChecked") };
+});
+const transmissionError = computed(() => {
+    const transmission = status.status?.transmission;
+    if (
+        !transmission?.error ||
+        transmission.connected ||
+        transmission.error.code === "transmissionUrlNotSet"
+    ) {
+        return null;
+    }
+    return localize(transmission.error);
 });
 const lastScan = computed(() => formatRelativeTime(status.status?.lastScanAt ?? null, now.value));
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
-import type { CleanupPolicy } from "@/api/types";
+import type { CleanupKind, CleanupPolicy } from "@/api/types";
 import CleanupEditor from "../CleanupEditor.vue";
 import { withI18n } from "@/test/i18n";
 
@@ -41,6 +41,27 @@ describe("CleanupEditor", () => {
             "As in general settings"
         );
     });
+
+    const hint =
+        "Works only when every file of the torrent was placed. A skipped sample or .nfo keeps the torrent in Transmission.";
+
+    it.each<CleanupKind>(["AfterThreshold", "Immediately"])(
+        "tells that %s needs every file placed",
+        kind => {
+            const wrapper = mountEditor({ kind, seedDays: 14, ratio: 1 });
+
+            expect(wrapper.text()).toContain(hint);
+        }
+    );
+
+    it.each<CleanupPolicy | null>([{ kind: "Never", seedDays: null, ratio: null }, null])(
+        "has no hint for %o",
+        policy => {
+            const wrapper = mountEditor(policy);
+
+            expect(wrapper.text()).not.toContain(hint);
+        }
+    );
 
     it("clears the ratio threshold to null", async () => {
         const wrapper = mountEditor({ kind: "AfterThreshold", seedDays: 14, ratio: 1.5 });

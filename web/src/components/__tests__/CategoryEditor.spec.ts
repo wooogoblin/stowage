@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { reactive } from "vue";
+import { nextTick, reactive } from "vue";
 import { mount } from "@vue/test-utils";
 import { Quasar } from "quasar";
-import type { Category, ValidationError } from "@/api/types";
+import type { Category, CategoryDiagnosticsDto, ValidationError } from "@/api/types";
 import CategoryEditor from "../CategoryEditor.vue";
 import { withI18n } from "@/test/i18n";
 
@@ -27,9 +27,13 @@ function createCategory(overrides: Partial<Category> = {}): Category {
     });
 }
 
-function mountEditor(category: Category, errors: ValidationError[] = []) {
+function mountEditor(
+    category: Category,
+    errors: ValidationError[] = [],
+    diagnostics?: CategoryDiagnosticsDto
+) {
     return mount(CategoryEditor, {
-        props: { modelValue: category, errors, "onUpdate:modelValue": () => {} },
+        props: { modelValue: category, errors, diagnostics, "onUpdate:modelValue": () => {} },
         global: { plugins: [Quasar, withI18n()] },
     });
 }
@@ -160,5 +164,85 @@ describe("CategoryEditor template block", () => {
         const wrapper = mountEditor(createCategory({ layout: "Flatten" }));
 
         expect(wrapper.find(".template-block").exists()).toBe(false);
+    });
+});
+
+function diagnosticsOf(overrides: Partial<CategoryDiagnosticsDto> = {}): CategoryDiagnosticsDto {
+    return {
+        categoryId: "61a81e40-c541-46ae-b3e2-7e299860aca7",
+        destination: "VIDEO/Series",
+        exists: true,
+        writable: true,
+        hardlinkSupported: true,
+        message: null,
+        ...overrides,
+    };
+}
+
+describe("CategoryEditor folder status", () => {
+    it("drops the green status when the path changes", async () => {
+        const category = createCategory({ destination: "VIDEO/Series" });
+        const wrapper = mountEditor(category, [], diagnosticsOf());
+        expect(wrapper.get(".text-positive").text()).toBe(
+            "The folder exists, is writable and hardlinks work"
+        );
+
+        category.destination = "VIDEO/Seires";
+        await nextTick();
+
+        expect(wrapper.find(".text-positive").exists()).toBe(false);
+        expect(wrapper.get(".text-grey-7").text()).toBe("The folder has not been checked yet");
+    });
+
+    it("shows a missing folder as a problem", () => {
+        const wrapper = mountEditor(
+            createCategory({ destination: "VIDEO/Seires" }),
+            [],
+            diagnosticsOf({
+                destination: "VIDEO/Seires",
+                exists: false,
+                writable: false,
+                hardlinkSupported: false,
+                message: {
+                    code: "destinationDirNotFound",
+                    args: { path: "VIDEO/Seires" },
+                    message: "Destination folder not found: VIDEO/Seires",
+                },
+            })
+        );
+
+        expect(wrapper.get(".text-negative").text()).toBe(
+            "Destination folder not found: VIDEO/Seires"
+        );
+    });
+
+    it("shows an empty download folder in grey", () => {
+        const wrapper = mountEditor(
+            createCategory({ destination: "VIDEO/Series" }),
+            [],
+            diagnosticsOf({
+                hardlinkSupported: false,
+                message: {
+                    code: "noFilesForHardlinkCheck",
+                    args: {},
+                    message: "The download folder has no files, so hardlinks cannot be checked.",
+                },
+            })
+        );
+
+        expect(wrapper.get(".text-grey-7").text()).toBe(
+            "The download folder has no files, so hardlinks cannot be checked."
+        );
+        expect(wrapper.find(".text-negative").exists()).toBe(false);
+    });
+
+    it("does not mention hardlinks for a working Copy folder", () => {
+        const wrapper = mountEditor(
+            createCategory({ destination: "VIDEO/Series", action: "Copy" }),
+            [],
+            diagnosticsOf({ hardlinkSupported: false })
+        );
+
+        expect(wrapper.get(".text-positive").text()).toBe("The folder exists and is writable");
     });
 });

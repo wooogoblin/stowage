@@ -116,6 +116,7 @@ const loading = ref(false);
 const level = ref<JournalLevel | null>(null);
 const search = ref("");
 let timer: ReturnType<typeof setInterval> | null = null;
+let failed = false;
 
 const levelOptions = computed(() => [
     { label: t("journal.allLevels"), value: null },
@@ -144,8 +145,12 @@ async function load(): Promise<void> {
             codes: searchCodes(search.value ?? ""),
             limit,
         });
+        failed = false;
     } catch (e) {
-        notifyError(e);
+        if (!failed) {
+            notifyError(e);
+        }
+        failed = true;
     } finally {
         loading.value = false;
     }

@@ -1,5 +1,11 @@
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
-import type { ProcessingMode, StowageSettings } from "../src/api/types";
+import type {
+    LocalizedTextDto,
+    PlacementSummaryDto,
+    ProcessingMode,
+    StatusDto,
+    StowageSettings,
+} from "../src/api/types";
 
 export const adminPassword = "stowage";
 
@@ -29,6 +35,36 @@ export async function updateSettings(
 export function setMode(page: Page, mode: ProcessingMode): Promise<void> {
     return updateSettings(page, settings => {
         settings.mode = mode;
+    });
+}
+
+export async function postponeRemoval(page: Page, torrentName: string): Promise<void> {
+    await page.route("**/api/placements", async route => {
+        const response = await route.fetch();
+        const items = (await response.json()) as PlacementSummaryDto[];
+        for (const item of items.filter(item => item.torrentName === torrentName)) {
+            item.error = {
+                code: "cleanupSnapshotIncomplete",
+                args: {},
+                message: "some torrents could not be read",
+            };
+        }
+        await route.fulfill({ response, json: items });
+    });
+}
+
+export const connectionRefused: LocalizedTextDto = {
+    code: "transmissionUnavailable",
+    args: { error: "Connection refused" },
+    message: "Transmission is unavailable: Connection refused",
+};
+
+export async function breakTransmission(page: Page, error: LocalizedTextDto | null): Promise<void> {
+    await page.route("**/api/status", async route => {
+        const response = await route.fetch();
+        const status = (await response.json()) as StatusDto;
+        status.transmission = { connected: false, version: null, error };
+        await route.fulfill({ response, json: status });
     });
 }
 

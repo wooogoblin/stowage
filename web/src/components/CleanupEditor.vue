@@ -36,6 +36,9 @@
                 />
             </div>
         </div>
+        <div v-if="model && model.kind !== 'Never'" class="text-caption q-mt-xs">
+            {{ t("cleanup.needsAllFiles") }}
+        </div>
         <div v-if="error" class="text-negative text-caption q-mt-xs">{{ error }}</div>
     </div>
 </template>

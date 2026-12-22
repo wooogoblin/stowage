@@ -36,6 +36,14 @@ namespace Stowage.Core.Tests.Fakes {
             AddDirectoryChain(path);
         }
 
+        public void RemoveDirectory(string path) {
+            string prefix = path + "/";
+            directories.RemoveWhere(d => d == path || d.StartsWith(prefix, StringComparison.Ordinal));
+            foreach(string file in files.Keys.Where(f => f.StartsWith(prefix, StringComparison.Ordinal)).ToList()) {
+                files.Remove(file);
+            }
+        }
+
         public int InodeOf(string path) {
             return files[path].InodeId;
         }
@@ -57,6 +65,7 @@ namespace Stowage.Core.Tests.Fakes {
         }
 
         public bool DirectoryExists(string path) {
+            Fail(nameof(DirectoryExists), path);
             return directories.Contains(path);
         }
 

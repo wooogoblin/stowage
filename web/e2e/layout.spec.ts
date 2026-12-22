@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 import {
+    breakTransmission,
+    connectionRefused,
     detailsDrawer,
     dialog,
     expect,
@@ -9,6 +11,7 @@ import {
     isMobile,
     placementRow,
     placementRows,
+    postponeRemoval,
     saveBar,
     setMode,
     signIn,
@@ -100,6 +103,67 @@ test.describe("shell and navigation", () => {
     });
 });
 
+test.describe("lost connections", () => {
+    test.beforeEach(async ({ page }) => {
+        await signIn(page);
+    });
+
+    test("a banner tells that the server does not answer until it answers again", async ({
+        page,
+    }) => {
+        await page.route("**/api/status", route => route.abort());
+        await page.goto("/placements");
+        const banner = page.getByRole("alert").filter({ hasText: "Stowage server" });
+        await expect(banner).toHaveText(
+            "No connection to the Stowage server. The page may show outdated data."
+        );
+        await page.unroute("**/api/status");
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await expect(banner).toBeHidden();
+    });
+
+    test("an unavailable Transmission is explained in a banner without Getting started", async ({
+        page,
+    }) => {
+        await setMode(page, "Automatic");
+        await breakTransmission(page, connectionRefused);
+        await page.goto("/placements");
+        await expect(placementRows(page).first()).toBeVisible();
+        await expect(page.getByRole("alert")).toContainText(
+            "Transmission is unavailable: Connection refused"
+        );
+        await expect(page.getByText("Getting started")).toHaveCount(0);
+        await page.getByRole("link", { name: "Open settings →" }).click();
+        await expect(page).toHaveURL(/\/settings#transmission$/);
+    });
+
+    test("a connection that has not been checked yet is not shown as a failure", async ({
+        page,
+    }) => {
+        await setMode(page, "Automatic");
+        await breakTransmission(page, null);
+        await page.goto("/placements");
+        await expect(page.getByLabel("Transmission connection not checked yet")).toBeVisible();
+        await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+
+    test("a missing Transmission URL is left to Getting started", async ({ page }) => {
+        await updateSettings(page, settings => {
+            settings.mode = "Automatic";
+            settings.transmission.url = "";
+        });
+        await breakTransmission(page, {
+            code: "transmissionUrlNotSet",
+            args: {},
+            message: "Transmission URL is not set. Set it in Settings → Transmission.",
+        });
+        await page.goto("/placements");
+        await expect(page.getByText("Getting started")).toBeVisible();
+        await expect(page.getByLabel("Transmission unavailable")).toBeVisible();
+        await expect(page.getByRole("alert")).toHaveCount(0);
+    });
+});
+
 test.describe("appearance @visual", () => {
     test.beforeEach(async ({ page }) => {
         await signIn(page);
@@ -135,6 +199,58 @@ test.describe("appearance @visual", () => {
             dialog(page).getByText("Remove 12 files from the library?", { exact: false })
         );
         await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    });
+
+    test("the connection banners are readable and fit the screen", async ({ page }, testInfo) => {
+        await setMode(page, "Automatic");
+        await breakTransmission(page, connectionRefused);
+        await page.goto("/placements");
+        await expect(placementRows(page).first()).toBeVisible();
+        const banner = page.getByRole("alert");
+        await expect(banner).toContainText("Transmission is unavailable: Connection refused");
+        await expectReadable(banner);
+        await expectReadable(banner.getByRole("link"));
+        await expectNoHorizontalOverflow(page);
+        await page.screenshot({
+            path: `test-results/banner-transmission-${testInfo.project.name}.png`,
+        });
+        await page.unroute("**/api/status");
+        await page.route("**/api/status", route => route.abort());
+        await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+        await expect(banner).toContainText("No connection to the Stowage server");
+        await expect(banner).toHaveCount(1);
+        await expectReadable(banner);
+        await expectNoHorizontalOverflow(page);
+        await page.screenshot({
+            path: `test-results/banner-server-${testInfo.project.name}.png`,
+        });
+    });
+
+    test("removal warnings are readable in the list and in the details", async ({
+        page,
+    }, testInfo) => {
+        const torrent = "Iron Maiden - Powerslave (1984) [FLAC]";
+        await updateSettings(page, settings => {
+            settings.defaultCleanup = { kind: "Immediately", seedDays: null, ratio: null };
+        });
+        await postponeRemoval(page, torrent);
+        await page.goto("/placements");
+        await filterChip(page, "Placed").click();
+        const row = placementRow(page, torrent);
+        const postponed = row.getByText("Removal from Transmission postponed", { exact: false });
+        await expect(postponed).toBeVisible();
+        await expectReadable(postponed);
+        await expectNoHorizontalOverflow(page);
+        await row.click();
+        const blocked = detailsDrawer(page).getByText(
+            "Stowage will not remove this torrent from Transmission: some of its files were not placed."
+        );
+        await expect(blocked).toBeVisible();
+        await expectReadable(blocked);
+        await expectNoHorizontalOverflow(page);
+        await page.screenshot({
+            path: `test-results/cleanup-blocked-${testInfo.project.name}.png`,
+        });
     });
 
     test("rules and the rule dialog are readable and fit the screen", async ({ page }) => {

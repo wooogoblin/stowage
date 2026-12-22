@@ -63,6 +63,8 @@ Which user actions are available in which state and mode is decided in one place
 5. renames the temporary file to the destination without overwriting;
 6. records the file as *Installed*.
 
+The category's destination folder must already exist. If it is missing, the placement fails and nothing is created: a missing folder usually means a typo in the path or an unmounted disk. Folders inside it are created as needed.
+
 After a crash, *Staged* files are finished from their fingerprints. When all files are done, the destination folders are flushed to disk.
 
 Every path is resolved under the library root, and each segment is checked against symlinks and escapes from the root.

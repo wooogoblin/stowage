@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using Stowage.Core.Execution;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
+using Stowage.Core.Texts;
 using Stowage.Service.Configuration;
 using Stowage.Service.FileSystem;
 using Stowage.Service.Storage;
@@ -103,6 +104,23 @@ namespace Stowage.Service.Tests.FileSystem {
             Assert.That(File.ReadAllText(FullPath(placement.Files[0].Destination)), Is.EqualTo("episode-one"));
         }
 
+        [Test]
+        public async Task ApplyAsync_DestinationRootMissing_RefusesAndCreatesNoFolder_Test() {
+            Placement placement = CreatePlacement();
+            Directory.Delete(FullPath("VIDEO/Series"));
+            await using StowageDbContext context = database.CreateContext();
+            PlacementRepository repository = new(context);
+            await repository.AddAsync(placement, CancellationToken.None);
+            PlacementExecutor executor = new(fileSystem, repository, NullLogger<PlacementExecutor>.Instance);
+
+            PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
+                () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
+
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.DestinationDirNotFound, ("path", "VIDEO/Series"))));
+            Assert.That(Directory.Exists(FullPath("VIDEO/Series")), Is.False);
+            Assert.That(placement.Files.Select(f => f.State), Is.All.EqualTo(PlacementFileState.Pending));
+        }
+
         Placement CreatePlacement() {
             Placement placement = PlacementFactory.Create(Torrent, "9f3c1d2e4b5a69788796a5b4c3d2e1f001122334");
             placement.SkippedFiles = [];
@@ -118,6 +136,7 @@ namespace Stowage.Service.Tests.FileSystem {
                 File.SetLastWriteTimeUtc(full, PlacementFactory.FileTime);
             }
 
+            Directory.CreateDirectory(FullPath("VIDEO/Series"));
             return placement;
         }
 

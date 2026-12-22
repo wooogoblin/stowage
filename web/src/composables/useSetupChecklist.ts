@@ -5,6 +5,7 @@ import { useDiagnosticsStore } from "@/stores/diagnostics";
 import { usePlacementsStore } from "@/stores/placements";
 import { useSettingsStore } from "@/stores/settings";
 import { useStatusStore } from "@/stores/status";
+import { folderState } from "@/utils/folderCheck";
 
 export interface ChecklistItem {
     key: string;
@@ -22,19 +23,13 @@ export function useSetupChecklist() {
 
     const items = computed<ChecklistItem[]>(() => {
         const categories = settings.saved?.categories ?? [];
+        const withFolder = categories.filter(category => category.destination);
         const categoriesReady =
-            categories.length > 0 &&
-            categories
-                .filter(category => category.destination)
-                .every(category => {
-                    const info = diagnostics.forCategory(category.id);
-                    return (
-                        !!info &&
-                        info.writable &&
-                        (category.action !== "Hardlink" || info.hardlinkSupported)
-                    );
-                }) &&
-            categories.some(category => category.destination);
+            withFolder.length > 0 &&
+            withFolder.every(category => {
+                const state = folderState(category, diagnostics.forCategory(category.id));
+                return state === "ok" || state === "hardlinkUnknown";
+            });
         const counts = placements.counts;
         return [
             {
@@ -72,7 +67,18 @@ export function useSetupChecklist() {
         ];
     });
 
-    const allDone = computed(() => items.value.every(item => item.done));
+    const visible = computed(() => {
+        const saved = settings.saved;
+        const current = status.status;
+        if (!saved || !current) {
+            return false;
+        }
+        const unfinished =
+            current.mode === "DryRun" ||
+            !saved.transmission.url ||
+            !saved.categories.some(category => category.destination);
+        return unfinished && !items.value.every(item => item.done);
+    });
 
-    return { items, allDone };
+    return { items, visible };
 }

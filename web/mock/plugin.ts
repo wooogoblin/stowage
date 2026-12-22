@@ -37,6 +37,7 @@ import { matchesSearch, text, validation } from "./texts";
 
 const password = "stowage";
 const transmissionVersion = "4.1.4";
+const knownFolders = new Set(createSettings().categories.map(category => category.destination));
 const cookieName = "stowage_mock";
 const executionDelayMs = 1000;
 
@@ -411,10 +412,19 @@ function toDetail(p: MockPlacement): PlacementDetailDto {
             length: file.length,
             state: p.fileState,
         }));
+    const action = category?.action ?? "Hardlink";
+    const coversAllFiles = p.skippedFiles.length === 0;
+    const hasUnplacedFiles = !coversAllFiles || files.some(file => file.state === "Skipped");
+    const cleanup = category?.cleanup ?? settingsState.value.defaultCleanup;
     return {
         ...toSummary(p),
-        action: category?.action ?? "Hardlink",
-        coversAllFiles: p.skippedFiles.length === 0,
+        action,
+        coversAllFiles,
+        cleanupBlocked:
+            p.status === "Done" &&
+            !p.sourceRemoved &&
+            hasUnplacedFiles &&
+            (action === "Move" || cleanup.kind !== "Never"),
         files,
         skippedFiles: p.skippedFiles,
         journal: journal.filter(entry => entry.placementId === p.id),
@@ -531,17 +541,23 @@ function diagnosticsDto(): DiagnosticsDto {
             path: settingsState.value.pathMapping.librarySourceDir,
             exists: true,
         },
-        categories: settingsState.value.categories.map(category => {
-            const broken = category.id === programsId;
-            return {
-                categoryId: category.id,
-                destination: category.destination,
-                exists: !!category.destination,
-                writable: !!category.destination,
-                hardlinkSupported: !!category.destination && !broken,
-                message: broken ? text("crossDevice") : null,
-            };
-        }),
+        categories: settingsState.value.categories
+            .filter(category => category.destination)
+            .map(category => {
+                const exists = knownFolders.has(category.destination);
+                const broken = category.id === programsId;
+                const problem = broken ? text("crossDevice") : null;
+                return {
+                    categoryId: category.id,
+                    destination: category.destination,
+                    exists,
+                    writable: exists,
+                    hardlinkSupported: exists && !broken,
+                    message: exists
+                        ? problem
+                        : text("destinationDirNotFound", { path: category.destination }),
+                };
+            }),
     };
 }
 

@@ -12,6 +12,7 @@ namespace Stowage.Core.Execution {
             Placement placement,
             CollisionPolicy collisionPolicy,
             CancellationToken cancellationToken) {
+            VerifyDestinationRoot(placement.DestinationRoot);
             HashSet<string> directories = [];
             foreach(PlacementFile file in placement.Files.OrderBy(f => f.Order)) {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -101,6 +102,16 @@ namespace Stowage.Core.Execution {
         static PlacementException FileSystemError(string path, Exception exception) {
             return new PlacementException(
                 new LocalizedText(TextCodes.FileSystemError, ("path", path), ("error", exception.Message)));
+        }
+
+        void VerifyDestinationRoot(string path) {
+            try {
+                if(!fileSystem.DirectoryExists(path)) {
+                    throw new PlacementException(new LocalizedText(TextCodes.DestinationDirNotFound, ("path", path)));
+                }
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                throw FileSystemError(path, ex);
+            }
         }
 
         void VerifyRollbackSource(PlacementFile file) {

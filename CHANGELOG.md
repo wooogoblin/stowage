@@ -16,6 +16,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 - A range of seasons in a torrent name (`S01-S10`) is no longer read as season 1, so pilots and specials don't end up in `Season 01`.
 - A show title no longer ends with an open bracket: `Columbo (Season 1)` gives `Columbo`, not `Columbo (`.
 - With **Place, keeping the original folders** (formerly **Place as in the torrent**), files without a season number, such as pilots and specials, go into a folder named after the show, under their original subfolder. If episode file names carry a different title than the torrent, that folder can differ from the one with the seasons.
+- Stowage no longer creates a category's destination folder. If the folder is missing, for example because of a typo in the path, the placement fails with a message instead of filling a new folder. Folders inside it are still created.
+- The folder status in a category and in settings refers to the path in the field and is refreshed after saving. Copy categories are no longer marked as broken because of hardlinks, and an empty download folder is no longer shown as an error.
+- Lost connection to the Stowage server or to Transmission is shown in a banner. The Getting started card no longer comes back when Transmission is unavailable. After a change of the Transmission address, user or password, the connection is checked right away.
+- Details show when a torrent will not be removed from Transmission because some files were not placed. Postponed removals are visible in the list.
 - Removing a torrent after placement repeats every safety check on each attempt, compares the torrent's current folder and files with the placement, and identifies the torrent by hash.
 - Changing a category's operation (for example, from Move to Hardlink) requires approving the plan again.
 - Rollback works for torrents already removed from Transmission and checks each source again before deleting its library copy.

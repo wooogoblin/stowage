@@ -78,19 +78,32 @@
                         :error-message="errorFor(settings.errors, 'pathMapping.librarySourceDir')"
                     />
                     <div v-if="diagnostics.diagnostics" class="text-caption">
-                        <q-icon
-                            :name="
-                                diagnostics.diagnostics.source.exists
-                                    ? 'sym_o_check_circle'
-                                    : 'sym_o_error'
+                        <span
+                            v-if="
+                                diagnostics.diagnostics.source.path !==
+                                settings.draft.pathMapping.librarySourceDir
                             "
-                            :color="diagnostics.diagnostics.source.exists ? 'positive' : 'negative'"
-                        />
-                        {{
-                            diagnostics.diagnostics.source.exists
-                                ? t("settings.sourceFound")
-                                : t("settings.sourceNotFound")
-                        }}
+                            class="text-grey-7"
+                        >
+                            {{ t("categoryEditor.folderNotChecked") }}
+                        </span>
+                        <template v-else>
+                            <q-icon
+                                :name="
+                                    diagnostics.diagnostics.source.exists
+                                        ? 'sym_o_check_circle'
+                                        : 'sym_o_error'
+                                "
+                                :color="
+                                    diagnostics.diagnostics.source.exists ? 'positive' : 'negative'
+                                "
+                            />
+                            {{
+                                diagnostics.diagnostics.source.exists
+                                    ? t("settings.sourceFound")
+                                    : t("settings.sourceNotFound")
+                            }}
+                        </template>
                     </div>
                 </q-card-section>
             </q-card>
@@ -263,6 +276,7 @@ async function importFile(event: Event): Promise<void> {
         await settingsApi.import(parsed);
         await settings.load();
         await status.refresh();
+        void diagnostics.load();
         notifySuccess(t("settings.imported"));
     } catch (e) {
         if (e instanceof ApiError && e.status === 400) {
