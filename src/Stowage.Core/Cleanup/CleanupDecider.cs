@@ -4,6 +4,15 @@ using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Cleanup {
     public static class CleanupDecider {
+        public static CleanupPolicy PolicyFor(Placement placement, StowageSettings settings) {
+            Category? category = settings.Categories.FirstOrDefault(c => c.Id == placement.CategoryId);
+            return category?.Cleanup ?? settings.DefaultCleanup;
+        }
+
+        public static bool HasUnplacedFiles(Placement placement) {
+            return !placement.CoversAllFiles || placement.Files.Any(f => f.State == PlacementFileState.Skipped);
+        }
+
         public static bool IsDue(Placement placement, TorrentDto torrent, CleanupPolicy policy, DateTimeOffset now) {
             if(placement.Action == FileAction.Move) {
                 return true;

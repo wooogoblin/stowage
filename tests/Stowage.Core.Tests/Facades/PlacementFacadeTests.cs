@@ -180,6 +180,41 @@ namespace Stowage.Core.Tests.Facades {
             Assert.That(detail.AvailableActions, Is.EqualTo(new[] { PlacementCommandKind.Approve, PlacementCommandKind.AssignCategory, PlacementCommandKind.Ignore }));
         }
 
+        [TestCase(PlacementStatus.Done, false, false, PlacementFileState.Installed, FileAction.Hardlink, CleanupKind.Immediately, null, true)]
+        [TestCase(PlacementStatus.Done, false, false, PlacementFileState.Installed, FileAction.Hardlink, CleanupKind.Never, null, false)]
+        [TestCase(PlacementStatus.Done, false, true, PlacementFileState.Installed, FileAction.Hardlink, CleanupKind.Immediately, null, false)]
+        [TestCase(PlacementStatus.Planned, false, false, PlacementFileState.Installed, FileAction.Hardlink, CleanupKind.Immediately, null, false)]
+        [TestCase(PlacementStatus.Done, true, false, PlacementFileState.Installed, FileAction.Hardlink, CleanupKind.Immediately, null, false)]
+        [TestCase(PlacementStatus.Done, false, true, PlacementFileState.Skipped, FileAction.Move, CleanupKind.Never, null, true)]
+        [TestCase(PlacementStatus.Done, false, false, PlacementFileState.Installed, FileAction.Hardlink, null, CleanupKind.AfterThreshold, true)]
+        public async Task GetDetailAsync_CleanupBlocked_DependsOnStatusFilesAndPolicy_Test(
+            PlacementStatus status,
+            bool sourceRemoved,
+            bool coversAllFiles,
+            PlacementFileState fileState,
+            FileAction action,
+            CleanupKind? ownKind,
+            CleanupKind? generalKind,
+            bool expected) {
+            settings = TestSettings.Create(ProcessingMode.Automatic);
+            seriesId = TestSettings.Category(settings, "TV Shows").Id;
+            settings = TestSettings.WithCategory(
+                settings with { DefaultCleanup = new CleanupPolicy(generalKind ?? CleanupKind.Never, null, null) },
+                "TV Shows",
+                c => c with { Cleanup = ownKind == null ? null : new CleanupPolicy(ownKind.Value, null, null) });
+            PlacementFacade facade = new(placements, new InMemorySettingsRepository(settings), journal, queue);
+            Placement placement = AddPlacement(status);
+            placement.SourceRemoved = sourceRemoved;
+            placement.CoversAllFiles = coversAllFiles;
+            placement.Action = action;
+            placement.Files[0].State = fileState;
+            placement.Files[1].State = PlacementFileState.Installed;
+
+            PlacementDetailDto? detail = await facade.GetDetailAsync(PlacementId, CancellationToken.None);
+
+            Assert.That(detail!.CleanupBlocked, Is.EqualTo(expected));
+        }
+
         [Test]
         public void EnqueueCommandAsync_UnavailableCommand_ThrowsValidationErrorOnKind_Test() {
             PlacementFacade facade = CreateFacade(ProcessingMode.Approval);

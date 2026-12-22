@@ -636,6 +636,30 @@ namespace Stowage.Core.Tests.Processing {
             Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Error));
         }
 
+        [Test]
+        public async Task ProcessAsync_DestinationRootMissing_FailsPlacementAndKeepsTorrent_Test() {
+            ProcessingHarness harness = new(WithCleanup(TestSettings.Create(ProcessingMode.Automatic), Immediately));
+            harness.FileSystem.RemoveDirectory("VIDEO/Series");
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+
+            Placement placement = await harness.ProcessNewAsync(torrent);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
+            Assert.That(placement.Error, Is.EqualTo(new LocalizedText(TextCodes.DestinationDirNotFound, ("path", "VIDEO/Series"))));
+            Assert.That(harness.FileSystem.Paths, Is.EqualTo(new[] { Source }));
+            Assert.That(harness.FileSystem.Directories, Does.Not.Contain("VIDEO/Series"));
+            Assert.That(
+                harness.Journal.Messages,
+                Is.EqualTo(new[] {
+                    "Torrent found",
+                    "Placing started",
+                    "Placing stopped: Destination folder not found: VIDEO/Series"
+                }));
+            Assert.That(harness.Journal.Entries.Last().Level, Is.EqualTo(JournalLevel.Error));
+            VerifyNoRemoval(harness);
+        }
+
         [TestCase(CleanupKind.Immediately, PlacementStatus.CleaningSource)]
         [TestCase(CleanupKind.Never, PlacementStatus.Done)]
         public async Task ProcessAsync_DonePlacementOfRemovedCategory_StaysDoneAndUsesDefaultCleanup_Test(CleanupKind kind, PlacementStatus expected) {

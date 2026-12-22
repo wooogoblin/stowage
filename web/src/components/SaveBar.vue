@@ -29,6 +29,7 @@
 
 <script setup lang="ts">
 import { useI18n } from "vue-i18n";
+import { useDiagnosticsStore } from "@/stores/diagnostics";
 import { useSettingsStore } from "@/stores/settings";
 import { useStatusStore } from "@/stores/status";
 import { notifyError, notifySuccess } from "@/utils/notify";
@@ -38,12 +39,14 @@ defineProps<{ label: string }>();
 const { t } = useI18n();
 const settings = useSettingsStore();
 const status = useStatusStore();
+const diagnostics = useDiagnosticsStore();
 
 async function save(): Promise<void> {
     try {
         if (await settings.save()) {
             notifySuccess(t("saveBar.saved"));
             await status.refresh();
+            void diagnostics.load();
         }
     } catch (e) {
         notifyError(e);

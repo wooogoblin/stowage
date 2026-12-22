@@ -1,3 +1,4 @@
+using Stowage.Core.Cleanup;
 using Stowage.Core.Facades.Models;
 using Stowage.Core.Journal;
 using Stowage.Core.Placements;
@@ -36,6 +37,7 @@ namespace Stowage.Core.Facades {
             return new PlacementDetailDto(ToSummary(placement, settings)) {
                 Action = placement.Action,
                 CoversAllFiles = placement.CoversAllFiles,
+                CleanupBlocked = IsCleanupBlocked(placement, settings),
                 Files = placement.Files
                     .OrderBy(f => f.Order)
                     .Select(f => new PlacementFileDto(f.Source, f.Destination, f.Action, f.Length, f.State))
@@ -86,6 +88,14 @@ namespace Stowage.Core.Facades {
             }
 
             return count;
+        }
+
+        static bool IsCleanupBlocked(Placement placement, StowageSettings settings) {
+            return placement.Status == PlacementStatus.Done
+                && !placement.SourceRemoved
+                && CleanupDecider.HasUnplacedFiles(placement)
+                && (placement.Action == FileAction.Move
+                    || CleanupDecider.PolicyFor(placement, settings).Kind != CleanupKind.Never);
         }
 
         PlacementSummaryDto ToSummary(Placement placement, StowageSettings settings) {

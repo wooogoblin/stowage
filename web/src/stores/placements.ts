@@ -49,13 +49,20 @@ export const usePlacementsStore = defineStore("placements", () => {
         );
     }
 
+    let listFailed = false;
+
     async function refresh(): Promise<void> {
         loading.value = true;
         try {
             items.value = await placementsApi.list();
             loaded.value = true;
+            listFailed = false;
         } catch (e) {
-            notifyError(e);
+            if (!listFailed) {
+                notifyError(e);
+            }
+            listFailed = true;
+            return;
         } finally {
             loading.value = false;
         }

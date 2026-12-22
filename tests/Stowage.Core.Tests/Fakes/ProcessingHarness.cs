@@ -16,6 +16,10 @@ namespace Stowage.Core.Tests.Fakes {
 
         public ProcessingHarness(StowageSettings settings) {
             SettingsRepository = new InMemorySettingsRepository(settings);
+            foreach(Category category in settings.Categories.Where(c => c.Destination.Length > 0)) {
+                FileSystem.AddDirectory(category.Destination);
+            }
+
             Transmission
                 .Setup(t => t.GetTorrentsAsync(It.IsAny<TransmissionConnection>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(() => new TorrentSnapshot(Torrents.ToList(), UnreadableIds.ToList()));

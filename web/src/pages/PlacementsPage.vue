@@ -1,6 +1,6 @@
 <template>
     <q-page class="page-wrap">
-        <SetupChecklist v-if="!checklist.allDone.value && placements.loaded" />
+        <SetupChecklist v-if="checklist.visible.value && placements.loaded" />
 
         <div class="row items-center q-mb-sm q-gutter-sm chips-row">
             <q-chip
@@ -81,18 +81,12 @@
                             {{ formatBytes(cell.row.totalBytes) }}
                         </div>
                         <div
-                            v-if="cell.row.status === 'Failed' && cell.row.error"
-                            class="text-caption text-negative error-line"
-                            :title="localize(cell.row.error)"
+                            v-if="problemLine(cell.row)"
+                            class="text-caption error-line"
+                            :class="problemLine(cell.row)!.color"
+                            :title="problemLine(cell.row)!.title"
                         >
-                            {{ firstLine(cell.row.error) }}
-                        </div>
-                        <div
-                            v-else-if="cell.row.status === 'Unclassified' && cell.row.error"
-                            class="text-caption text-warning error-line"
-                            :title="localize(cell.row.error)"
-                        >
-                            {{ firstLine(cell.row.error) }}
+                            {{ problemLine(cell.row)!.text }}
                         </div>
                     </q-td>
                     <q-td key="category" :props="cell">{{ cell.row.categoryName ?? "—" }}</q-td>
@@ -142,10 +136,11 @@
                                 {{ formatBytes(cell.row.totalBytes) }}
                             </div>
                             <div
-                                v-else-if="cell.row.error"
-                                class="text-caption text-warning wrap-path"
+                                v-if="problemLine(cell.row)"
+                                class="text-caption wrap-path"
+                                :class="problemLine(cell.row)!.color"
                             >
-                                {{ firstLine(cell.row.error) }}
+                                {{ problemLine(cell.row)!.text }}
                             </div>
                             <div class="q-mt-xs">
                                 <StatusBadge :status="cell.row.status" />
@@ -263,6 +258,30 @@ const drawerOpen = computed({
 
 function firstLine(text: LocalizedTextDto): string {
     return localize(text).split("\n")[0];
+}
+
+function problemLine(
+    row: PlacementSummaryDto
+): { text: string; title: string; color: string } | null {
+    if (!row.error) {
+        return null;
+    }
+    const error = { text: firstLine(row.error), title: localize(row.error) };
+    switch (row.status) {
+        case "Failed":
+            return { ...error, color: "text-negative" };
+        case "Unclassified":
+            return { ...error, color: "text-warning" };
+        case "Done":
+        case "CleaningSource":
+            return {
+                text: t("placements.removalPostponed", { reason: error.text }),
+                title: t("placements.removalPostponed", { reason: error.title }),
+                color: "text-warning",
+            };
+        default:
+            return null;
+    }
 }
 
 function open(id: string): void {

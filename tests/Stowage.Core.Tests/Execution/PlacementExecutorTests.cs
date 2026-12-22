@@ -30,6 +30,7 @@ namespace Stowage.Core.Tests.Execution {
                 fileSystem.AddFile(file.Source, file.Length);
             }
 
+            fileSystem.AddDirectory("VIDEO/Series");
             return new Placement {
                 Id = Guid.NewGuid(),
                 TorrentName = "Severance.S02E03.1080p.WEB-DL",
@@ -401,6 +402,60 @@ namespace Stowage.Core.Tests.Execution {
                 () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
 
             Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.InstalledChanged, ("path", Destination))));
+        }
+
+        [Test]
+        public void ApplyAsync_DestinationRootMissing_ThrowsAndCreatesNothing_Test() {
+            PlacementFile file = CreateFile(0);
+            Placement placement = CreatePlacement(file);
+            fileSystem.RemoveDirectory("VIDEO/Series");
+
+            PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
+                () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
+
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.DestinationDirNotFound, ("path", "VIDEO/Series"))));
+            Assert.That(fileSystem.Calls, Is.Empty);
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Pending));
+            Assert.That(repository.SavedFiles, Is.Empty);
+        }
+
+        [Test]
+        public async Task ApplyAsync_DestinationRootExistsWithoutSubfolders_CreatesThemAndInstalls_Test() {
+            PlacementFile file = CreateFile(0);
+            Placement placement = CreatePlacement(file);
+
+            await executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None);
+
+            Assert.That(fileSystem.Calls, Does.Contain("CreateDirectory VIDEO/Series/Severance/Season 02"));
+            Assert.That(fileSystem.Directories, Does.Contain("VIDEO/Series/Severance/Season 02"));
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Installed));
+        }
+
+        [Test]
+        public void ApplyAsync_StagedAndDestinationRootRemoved_ThrowsAndKeepsState_Test() {
+            (Placement placement, PlacementFile file, _) = Stage();
+            fileSystem.RemoveDirectory("VIDEO/Series");
+
+            PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
+                () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
+
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.DestinationDirNotFound, ("path", "VIDEO/Series"))));
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Staged));
+        }
+
+        [TestCase(false, "Input/output error")]
+        [TestCase(true, "Access to the path is denied")]
+        public void ApplyAsync_DestinationRootCheckFails_ThrowsPlacementExceptionWithPath_Test(bool unauthorized, string message) {
+            PlacementFile file = CreateFile(0);
+            Placement placement = CreatePlacement(file);
+            Exception failure = unauthorized ? new UnauthorizedAccessException(message) : new IOException(message);
+            fileSystem.FailOn(nameof(ILibraryFileSystem.DirectoryExists), "VIDEO/Series", failure);
+
+            PlacementException? exception = Assert.ThrowsAsync<PlacementException>(
+                () => executor.ApplyAsync(placement, CollisionPolicy.Fail, CancellationToken.None));
+
+            Assert.That(exception!.Text, Is.EqualTo(new LocalizedText(TextCodes.FileSystemError, ("path", "VIDEO/Series"), ("error", message))));
+            Assert.That(file.State, Is.EqualTo(PlacementFileState.Pending));
         }
 
         [Test]

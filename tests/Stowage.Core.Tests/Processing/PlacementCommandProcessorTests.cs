@@ -211,6 +211,30 @@ namespace Stowage.Core.Tests.Processing {
         }
 
         [Test]
+        public async Task ProcessAsync_RetryAfterDestinationFixed_ReplansAndNextPassPlacesFiles_Test() {
+            ProcessingHarness harness = new(ProcessingMode.Automatic);
+            harness.FileSystem.RemoveDirectory("VIDEO/Series");
+            TorrentDto torrent = Episode();
+            harness.AddTorrent(torrent);
+            Placement placement = await harness.ProcessNewAsync(torrent);
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Failed));
+            StowageSettings fixedSettings = TestSettings.WithCategory(harness.Settings, "TV Shows", c => c with { Destination = "VIDEO/TV" });
+            harness.FileSystem.AddDirectory("VIDEO/TV");
+
+            await harness.RunCommandAsync(placement, PlacementCommandKind.Retry, null, fixedSettings);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Planned));
+            Assert.That(placement.DestinationRoot, Is.EqualTo("VIDEO/TV"));
+
+            await harness.ProcessAsync(torrent, placement, fixedSettings);
+
+            Assert.That(placement.Status, Is.EqualTo(PlacementStatus.Done));
+            Assert.That(
+                harness.FileSystem.Paths,
+                Is.EqualTo(new[] { Source, "VIDEO/TV/Severance/Season 02/Severance.S02E03.1080p.WEB-DL.mkv" }));
+        }
+
+        [Test]
         public async Task ProcessAsync_Ignore_MarksPlacementIgnored_Test() {
             (ProcessingHarness harness, Placement placement) = await CreateAsync(ProcessingMode.Approval, Episode());
             harness.Time.Advance(TimeSpan.FromMinutes(5));

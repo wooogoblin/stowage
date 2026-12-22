@@ -232,15 +232,13 @@ namespace Stowage.Core.Processing {
             StowageSettings settings,
             CancellationToken cancellationToken) {
             if(placement.Status is not (PlacementStatus.Done or PlacementStatus.CleaningSource)
-                || !placement.CoversAllFiles
+                || CleanupDecider.HasUnplacedFiles(placement)
                 || placement.SourceRemoved
-                || settings.Mode == ProcessingMode.DryRun
-                || placement.Files.Any(f => f.State == PlacementFileState.Skipped)) {
+                || settings.Mode == ProcessingMode.DryRun) {
                 return;
             }
 
-            Category? category = settings.Categories.FirstOrDefault(c => c.Id == placement.CategoryId);
-            CleanupPolicy policy = category?.Cleanup ?? settings.DefaultCleanup;
+            CleanupPolicy policy = CleanupDecider.PolicyFor(placement, settings);
             if(!CleanupDecider.IsDue(placement, torrent, policy, timeProvider.GetUtcNow())) {
                 if(placement.Status == PlacementStatus.CleaningSource || placement.Error != null) {
                     placement.Status = PlacementStatus.Done;

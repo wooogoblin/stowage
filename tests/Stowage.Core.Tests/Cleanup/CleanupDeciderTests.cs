@@ -1,6 +1,7 @@
 using Stowage.Core.Cleanup;
 using Stowage.Core.Placements;
 using Stowage.Core.Settings;
+using Stowage.Core.Tests.Fakes;
 using Stowage.Core.Torrents;
 
 namespace Stowage.Core.Tests.Cleanup {
@@ -17,6 +18,54 @@ namespace Stowage.Core.Tests.Cleanup {
                 .WithRatio(ratio)
                 .DoneAt(doneAgo == null ? null : Now - doneAgo.Value)
                 .Build();
+        }
+
+        static readonly CleanupPolicy Own = new(CleanupKind.Immediately, null, null);
+        static readonly CleanupPolicy General = new(CleanupKind.AfterThreshold, 7, null);
+
+        [Test]
+        public void PolicyFor_CategoryWithOwnPolicy_ReturnsIt_Test() {
+            StowageSettings settings = TestSettings.WithCategory(
+                TestSettings.Create(ProcessingMode.Automatic) with { DefaultCleanup = General },
+                "TV Shows",
+                c => c with { Cleanup = Own });
+            Placement placement = new() { CategoryId = TestSettings.Category(settings, "TV Shows").Id };
+
+            Assert.That(CleanupDecider.PolicyFor(placement, settings), Is.EqualTo(Own));
+        }
+
+        [Test]
+        public void PolicyFor_CategoryWithoutOwnPolicy_ReturnsGeneral_Test() {
+            StowageSettings settings = TestSettings.Create(ProcessingMode.Automatic) with { DefaultCleanup = General };
+            Placement placement = new() { CategoryId = TestSettings.Category(settings, "TV Shows").Id };
+
+            Assert.That(CleanupDecider.PolicyFor(placement, settings), Is.EqualTo(General));
+        }
+
+        [Test]
+        public void PolicyFor_CategoryRemoved_ReturnsGeneral_Test() {
+            StowageSettings settings = TestSettings.Create(ProcessingMode.Automatic) with { DefaultCleanup = General };
+            Placement placement = new() { CategoryId = Guid.NewGuid() };
+
+            Assert.That(CleanupDecider.PolicyFor(placement, settings), Is.EqualTo(General));
+        }
+
+        [TestCase(true, PlacementFileState.Installed, false)]
+        [TestCase(false, PlacementFileState.Installed, true)]
+        [TestCase(true, PlacementFileState.Skipped, true)]
+        public void HasUnplacedFiles_CoverageAndFileState_DetectsUnplaced_Test(
+            bool coversAllFiles,
+            PlacementFileState secondState,
+            bool expected) {
+            Placement placement = new() {
+                CoversAllFiles = coversAllFiles,
+                Files = [
+                    new PlacementFile { State = PlacementFileState.Installed },
+                    new PlacementFile { State = secondState }
+                ]
+            };
+
+            Assert.That(CleanupDecider.HasUnplacedFiles(placement), Is.EqualTo(expected));
         }
 
         [Test]

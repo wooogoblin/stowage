@@ -255,6 +255,7 @@ import { localize } from "@/i18n";
 import { templatePresets, type TemplateFields } from "@/texts/templatePresets";
 import { templateTokens } from "@/texts/templateTokens";
 import { errorFor, firstErrorUnder } from "@/utils/fieldErrors";
+import { folderState, type FolderState } from "@/utils/folderCheck";
 import { extractGroupNames } from "@/utils/namePatternGroups";
 import ChipsInput from "./ChipsInput.vue";
 import CleanupEditor from "./CleanupEditor.vue";
@@ -291,36 +292,44 @@ function applyPreset(fields: TemplateFields): void {
 
 const cleanupError = computed(() => firstErrorUnder(props.errors, "cleanup"));
 
-const diagnosticsText = computed(() => {
-    const info = props.diagnostics;
-    if (!category.value.destination) {
-        return t("categoryEditor.folderNotSet");
-    }
-    if (!info) {
-        return t("categoryEditor.folderNotChecked");
+const state = computed(() => folderState(category.value, props.diagnostics));
+
+const stateClasses: Record<FolderState, string> = {
+    notSet: "text-warning",
+    notChecked: "text-grey-7",
+    problem: "text-negative",
+    hardlinkUnknown: "text-grey-7",
+    ok: "text-positive",
+};
+
+function problemText(info: CategoryDiagnosticsDto): string {
+    if (info.message) {
+        return localize(info.message);
     }
     if (!info.exists) {
-        return info.message ? localize(info.message) : t("categoryEditor.folderMissing");
+        return t("categoryEditor.folderMissing");
     }
     if (!info.writable) {
-        return info.message ? localize(info.message) : t("categoryEditor.folderNotWritable");
+        return t("categoryEditor.folderNotWritable");
     }
-    if (!info.hardlinkSupported) {
-        return info.message ? localize(info.message) : t("categoryEditor.folderNoHardlink");
+    return t("categoryEditor.folderNoHardlink");
+}
+
+const diagnosticsText = computed(() => {
+    switch (state.value) {
+        case "notSet":
+            return t("categoryEditor.folderNotSet");
+        case "notChecked":
+            return t("categoryEditor.folderNotChecked");
+        case "problem":
+        case "hardlinkUnknown":
+            return problemText(props.diagnostics!);
+        case "ok":
+            return category.value.action === "Copy"
+                ? t("categoryEditor.folderOkCopy")
+                : t("categoryEditor.folderOk");
     }
-    return t("categoryEditor.folderOk");
 });
 
-const diagnosticsClass = computed(() => {
-    const info = props.diagnostics;
-    if (!category.value.destination) {
-        return "text-warning";
-    }
-    if (!info) {
-        return "text-grey-7";
-    }
-    return info.exists && info.writable && info.hardlinkSupported
-        ? "text-positive"
-        : "text-negative";
-});
+const diagnosticsClass = computed(() => stateClasses[state.value]);
 </script>

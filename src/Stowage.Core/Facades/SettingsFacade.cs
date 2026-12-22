@@ -6,7 +6,10 @@ using Stowage.Core.Texts;
 using Stowage.Core.Validation;
 
 namespace Stowage.Core.Facades {
-    public class SettingsFacade(ISettingsRepository settingsRepository, ScanState scanState) {
+    public class SettingsFacade(
+        ISettingsRepository settingsRepository,
+        ScanState scanState,
+        PlacementCommandQueue commandQueue) {
         const string RevisionProperty = "revision";
 
         static readonly JsonSerializerOptions ExportOptions = new(StowageJson.Options) { WriteIndented = true };
@@ -26,8 +29,11 @@ namespace Stowage.Core.Facades {
             }
 
             StowageSettings saved = await settingsRepository.SaveAsync(resolved, cancellationToken);
-            if(saved.Transmission.Url != current.Transmission.Url || saved.Transmission.User != current.Transmission.User) {
+            if(saved.Transmission != current.Transmission) {
+                scanState.TransmissionConnected = false;
+                scanState.TransmissionError = null;
                 scanState.TransmissionVersion = null;
+                commandQueue.RequestScan();
             }
 
             return HidePassword(saved);

@@ -74,6 +74,22 @@ test.describe("categories", () => {
         await expect(categoryItem(page, "Music").getByLabel("Has a problem")).toBeVisible();
     });
 
+    test("the folder status follows the path in the field and is checked again after saving", async ({
+        page,
+    }) => {
+        await categoryItem(page, "TV Shows").click();
+        const working = page.getByText("The folder exists, is writable and hardlinks work");
+        await expect(working).toBeVisible();
+        await field(page, "Library folder").fill("VIDEO/Seires");
+        await expect(working).toBeHidden();
+        await expect(page.getByText("The folder has not been checked yet")).toBeVisible();
+        await saveBar(page).getByRole("button", { name: "Save" }).click();
+        await expect(
+            page.locator(".q-card").getByText("Destination folder not found: VIDEO/Seires")
+        ).toBeVisible();
+        await expect(categoryItem(page, "TV Shows").getByLabel("Has a problem")).toBeVisible();
+    });
+
     test("token buttons extend the path template", async ({ page }) => {
         await categoryItem(page, "TV Shows").click();
         const template = field(page, "Path template");
@@ -216,6 +232,27 @@ test.describe("categories", () => {
                         "Unknown token {band}. Allowed: {name}, {title}, {season}, {artist}, {album}, {year}."
                     )
             ).toBeVisible();
+        });
+    });
+
+    test.describe("missing folder @visual", () => {
+        test("the problem of a folder that does not exist is readable", async ({
+            page,
+        }, testInfo) => {
+            await categoryItem(page, "TV Shows").click();
+            await field(page, "Library folder").fill("VIDEO/Seires");
+            await saveBar(page).getByRole("button", { name: "Save" }).click();
+            const problem = page
+                .locator(".q-card")
+                .getByText("Destination folder not found: VIDEO/Seires");
+            await expect(problem).toBeVisible();
+            await expectReadable(problem);
+            await expectNoHorizontalOverflow(page);
+            await expect(page.getByText("Settings saved")).toBeHidden({ timeout: 10_000 });
+            await problem.scrollIntoViewIfNeeded();
+            await page.screenshot({
+                path: `test-results/missing-folder-${testInfo.project.name}.png`,
+            });
         });
     });
 
