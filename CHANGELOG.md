@@ -11,7 +11,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
-- Years in brackets before a season or show name (`[1971 - 1972] Season 01`) are no longer used as the show title, so all seasons of a show go into one folder.
+- Ranges of years (`[1971 - 1972] Season 01`, `Columbo 1971-1978`) and a year in brackets at the start of a name are no longer used as part of the show title, so all seasons of a show go into one folder.
+- If the names contain no show title, such as `[1923] S01`, the folder is named after the whole torrent.
+- A range of seasons in a torrent name (`S01-S10`) is no longer read as season 1, so pilots and specials don't end up in `Season 01`.
+- A show title no longer ends with an open bracket: `Columbo (Season 1)` gives `Columbo`, not `Columbo (`.
 - With **Place, keeping the original folders** (formerly **Place as in the torrent**), files without a season number, such as pilots and specials, go into a folder named after the show, under their original subfolder. If episode file names carry a different title than the torrent, that folder can differ from the one with the seasons.
 - Removing a torrent after placement repeats every safety check on each attempt, compares the torrent's current folder and files with the placement, and identifies the torrent by hash.
 - Changing a category's operation (for example, from Move to Hardlink) requires approving the plan again.

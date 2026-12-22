@@ -87,6 +87,26 @@ namespace Stowage.Core.Tests.Planning {
             Assert.That(result, Is.EqualTo(new TemplateRenderResult("[1971]/Season 01", null)));
         }
 
+        [TestCase("[1923] S01 1080p", "01.mkv", "[1923] S01 1080p/Season 01")]
+        [TestCase("[1971 - 1972] Season 01 (1080p)", "01.mkv", "[1971 - 1972] Season 01 (1080p)/Season 01")]
+        [TestCase("S01-S10", "S02E01.mkv", "S01-S10/Season 02")]
+        public void Render_TorrentNameWithoutTitle_UsesWholeName_Test(string torrent, string file, string path) {
+            TemplateRenderResult result = PathTemplateRenderer.Render(Series, torrent, torrent + "/" + file);
+
+            Assert.That(result, Is.EqualTo(new TemplateRenderResult(path, null)));
+        }
+
+        [TestCase("Columbo.S01-S10.1080p", "Columbo")]
+        [TestCase("Columbo (1968-1978) 1080p", "Columbo 1080p")]
+        [TestCase("Columbo.S01/S01-S02", "Columbo")]
+        [TestCase("Columbo (Seasons 1-10) 1080p", "Columbo (Seasons 1-10) 1080p")]
+        public void Render_FolderWithoutSeasonInPack_ReturnsShowFolder_Test(string folder, string showFolder) {
+            TemplateRenderResult result = PathTemplateRenderer.Render(Series, folder.Split('/')[0], folder + "/Pilots/01 Prescription Murder.mkv");
+
+            Assert.That(result.Path, Is.Null);
+            Assert.That(result.ShowFolder, Is.EqualTo(showFolder));
+        }
+
         [Test]
         public void Render_SeasonWithoutPadding_ReturnsPlainNumber_Test() {
             TemplateRenderResult result = PathTemplateRenderer.Render(

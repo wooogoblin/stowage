@@ -655,6 +655,48 @@ namespace Stowage.Core.Tests.Planning {
                 Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "TV Shows"), ("count", "1"))));
         }
 
+        static TorrentDto SeasonRangePack() {
+            return TorrentBuilder.Create("Columbo.S01-S10.1080p")
+                .In("/downloads")
+                .WithFile("Columbo.S01-S10.1080p/Pilots/01 Prescription Murder.mkv", 8 * TorrentBuilder.GiB)
+                .WithFile("Columbo.S01-S10.1080p/Season 01/01 Murder by the Book.mkv", 6 * TorrentBuilder.GiB)
+                .WithFile("Columbo.S01-S10.1080p/Season 02/01 Etude in Black.mkv", 7 * TorrentBuilder.GiB)
+                .Build();
+        }
+
+        [Test]
+        public void Build_SeasonRangeInTorrentName_KeepsPilotsOutOfFirstSeason_Test() {
+            Category series = Settings.Categories.Single(c => c.Name == "TV Shows") with { Destination = "Series" };
+
+            PlacementPlan plan = PlacementPlanBuilder.Build(SeasonRangePack(), series, Settings);
+
+            Assert.That(
+                plan.Files.Select(f => f.Destination),
+                Is.EqualTo(new[] {
+                    "Series/Columbo/Pilots/01 Prescription Murder.mkv",
+                    "Series/Columbo/Season 01/01 Murder by the Book.mkv",
+                    "Series/Columbo/Season 02/01 Etude in Black.mkv"
+                }));
+            Assert.That(
+                plan.Warning,
+                Is.EqualTo(new LocalizedText(TextCodes.NameMismatch, ("category", "TV Shows"), ("count", "1"))));
+        }
+
+        [Test]
+        public void Build_SeasonRangeInTorrentNameWithSkip_SkipsPilots_Test() {
+            Category series = Settings.Categories.Single(c => c.Name == "TV Shows") with {
+                Destination = "Series",
+                NameMismatchPolicy = NameMismatchPolicy.Skip
+            };
+
+            PlacementPlan plan = PlacementPlanBuilder.Build(SeasonRangePack(), series, Settings);
+
+            Assert.That(plan.Files.Count, Is.EqualTo(2));
+            Assert.That(
+                plan.SkippedFiles.Select(s => s.Path),
+                Is.EqualTo(new[] { "Columbo.S01-S10.1080p/Pilots/01 Prescription Murder.mkv" }));
+        }
+
         [Test]
         public void Build_NonTemplateLayout_HasNoWarning_Test() {
             Assert.That(PlacementPlanBuilder.Build(Movie().Build(), Movies, Settings).Warning, Is.Null);
