@@ -48,7 +48,7 @@ namespace Stowage.Core.Settings {
                 NamePattern = "",
                 MatchEachFile = false,
                 KeepSubfolders = false,
-                NameMismatchPolicy = NameMismatchPolicy.Skip
+                NameMismatchPolicy = NameMismatchPolicy.PreserveStructure
             };
         }
 

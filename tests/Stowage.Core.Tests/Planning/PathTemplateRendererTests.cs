@@ -69,6 +69,24 @@ namespace Stowage.Core.Tests.Planning {
             Assert.That(result, Is.EqualTo(new TemplateRenderResult("Fallout.Complete/Season 02", null)));
         }
 
+        [TestCase("[1971 - 1972] Season 01", "Columbo/Season 01")]
+        [TestCase("[1972 - 1973] Season 02", "Columbo/Season 02")]
+        public void Render_YearsBeforeSeasonInDirectory_UsesTorrentNameWithoutYears_Test(string directory, string path) {
+            TemplateRenderResult result = PathTemplateRenderer.Render(
+                Series,
+                "[1968 - 1972] Columbo",
+                "[1968 - 1972] Columbo/" + directory + "/01 Murder by the Book.mkv");
+
+            Assert.That(result, Is.EqualTo(new TemplateRenderResult(path, null)));
+        }
+
+        [Test]
+        public void Render_TorrentNameWithOnlyYears_KeepsTorrentNameAsTitle_Test() {
+            TemplateRenderResult result = PathTemplateRenderer.Render(Series, "[1971]", "[1971]/Season 1/01.mkv");
+
+            Assert.That(result, Is.EqualTo(new TemplateRenderResult("[1971]/Season 01", null)));
+        }
+
         [Test]
         public void Render_SeasonWithoutPadding_ReturnsPlainNumber_Test() {
             TemplateRenderResult result = PathTemplateRenderer.Render(
@@ -97,7 +115,25 @@ namespace Stowage.Core.Tests.Planning {
                 result,
                 Is.EqualTo(new TemplateRenderResult(
                     null,
-                    new LocalizedText(TextCodes.TokenNoValue, ("name", "Sicario.2015.1080p/Sicario.2015.1080p.mkv"), ("token", "{season}")))));
+                    new LocalizedText(TextCodes.TokenNoValue, ("name", "Sicario.2015.1080p/Sicario.2015.1080p.mkv"), ("token", "{season}"))) {
+                    ShowFolder = "Sicario.2015.1080p"
+                }));
+        }
+
+        [TestCase("{title}/Season {season:00}", "Columbo")]
+        [TestCase("Shows/{title}/Season {season:00}", "Shows/Columbo")]
+        [TestCase("{title} - Season {season:00}", null)]
+        [TestCase("Season {season:00}/{title}", null)]
+        [TestCase("Shows/{season:00}/{title}", null)]
+        [TestCase("{title}/{year}", null)]
+        public void Render_NoSeason_ReturnsShowFolderOnlyWhenTitleIsParentFolder_Test(string template, string? showFolder) {
+            TemplateRenderResult result = PathTemplateRenderer.Render(
+                WithTemplate(template),
+                "[1968 - 1972] Columbo",
+                "[1968 - 1972] Columbo/[1968 - 1971] Pilots/01 Prescription Murder.mkv");
+
+            Assert.That(result.Path, Is.Null);
+            Assert.That(result.ShowFolder, Is.EqualTo(showFolder));
         }
 
         [Test]

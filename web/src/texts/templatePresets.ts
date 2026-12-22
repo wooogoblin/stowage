@@ -17,7 +17,7 @@ export const templatePresets: {
             namePattern: "",
             matchEachFile: false,
             keepSubfolders: false,
-            nameMismatchPolicy: "Skip",
+            nameMismatchPolicy: "PreserveStructure",
         },
     },
     {

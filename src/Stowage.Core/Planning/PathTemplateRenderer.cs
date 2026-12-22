@@ -46,7 +46,11 @@ namespace Stowage.Core.Planning {
                 if(!values.TryGetValue(name, out string? value)) {
                     return new TemplateRenderResult(
                         null,
-                        new LocalizedText(TextCodes.TokenNoValue, ("token", "{" + name + "}"), ("name", subject)));
+                        new LocalizedText(TextCodes.TokenNoValue, ("token", "{" + name + "}"), ("name", subject))) {
+                        ShowFolder = name == "season"
+                            ? FindShowFolder(category.Template[..token.Index], path + category.Template[position..token.Index])
+                            : null
+                    };
                 }
 
                 if(token.Groups[2].Success) {
@@ -67,10 +71,19 @@ namespace Stowage.Core.Planning {
             return new TemplateRenderResult(path.ToString(), null);
         }
 
+        static string? FindShowFolder(string templatePrefix, string renderedPrefix) {
+            int templateEnd = templatePrefix.LastIndexOf('/');
+            return templateEnd > 0 && templatePrefix[..templateEnd].Contains("{title}")
+                ? renderedPrefix[..renderedPrefix.LastIndexOf('/')]
+                : null;
+        }
+
         static void AddBuiltInValues(Dictionary<string, string> values, string torrentName, string filePath) {
             List<EpisodeInfo> episodes = FindEpisodes(torrentName, filePath);
             values.TryAdd("name", torrentName);
-            values.TryAdd("title", episodes.FirstOrDefault(e => e.Title.Length > 0)?.Title ?? torrentName);
+            values.TryAdd(
+                "title",
+                episodes.FirstOrDefault(e => e.Title.Length > 0)?.Title ?? EpisodeInfoParser.GetTorrentTitle(torrentName));
             if(episodes.Count > 0) {
                 values.TryAdd("season", episodes[0].Season.ToString(CultureInfo.InvariantCulture));
             }

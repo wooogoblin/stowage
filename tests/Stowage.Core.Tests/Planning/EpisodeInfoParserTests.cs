@@ -16,6 +16,12 @@ namespace Stowage.Core.Tests.Planning {
         [TestCase("The_Mandalorian_-_S03E01", "The Mandalorian", 3)]
         [TestCase("The.Last.of.Us.s01e09.2160p", "The Last of Us", 1)]
         [TestCase("S01E01.mkv", "", 1)]
+        [TestCase("[1971 - 1972] Сезон 01 (Season 01)", "", 1)]
+        [TestCase("[1971 – 1972] Season 01", "", 1)]
+        [TestCase("[1988] Season 08", "", 8)]
+        [TestCase("(2019 - ) The.Mandalorian.S03E01", "The Mandalorian", 3)]
+        [TestCase("1923.S01E01", "1923", 1)]
+        [TestCase("[REC].S01E01", "[REC]", 1)]
         public void Parse_EpisodeMarker_ReturnsTitleAndSeason_Test(string text, string title, int season) {
             Assert.That(EpisodeInfoParser.Parse(text), Is.EqualTo(new EpisodeInfo(title, season)));
         }

@@ -37,7 +37,7 @@ A torrent is identified by hash plus the time it was added, so a torrent that is
 - **Planning** (`PlacementPlanBuilder`) turns the torrent and the category into a list of `source → destination` pairs and a list of skipped files with reasons. The category decides the layout:
   - keep the torrent layout;
   - flatten;
-  - a path template. Tokens come from built-in parsers (`{title}`, `{season}`) and from named groups of the category's regex. If a name doesn't match, the file is either skipped or kept in the torrent layout with a warning.
+  - a path template. Tokens come from built-in parsers (`{title}`, `{season}`) and from named groups of the category's regex. If a name doesn't match, the file is either skipped or kept in the torrent layout with a warning. If only the season is missing, the file keeps its subfolder inside the show's folder.
 
   Plans are pure functions of torrent and settings. They are rebuilt on every pass until a placement is applied, so a fixed rule or template takes effect without a manual retry.
 

@@ -111,7 +111,7 @@ namespace Stowage.Core.Tests.Settings {
                     "{title}/Season {season:00}",
                     "",
                     false,
-                    NameMismatchPolicy.Skip,
+                    NameMismatchPolicy.PreserveStructure,
                     true),
                 ExpectedCategory(
                     MoviesId,

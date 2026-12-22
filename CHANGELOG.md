@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ### Fixed
 
+- Years in brackets before a season or show name (`[1971 - 1972] Season 01`) are no longer used as the show title, so all seasons of a show go into one folder.
+- With **Place as in the torrent**, files without a season number (pilots, specials) go into the show's folder under their original subfolder. The TV show preset now uses this option; existing categories keep their setting.
 - Removing a torrent after placement repeats every safety check on each attempt, compares the torrent's current folder and files with the placement, and identifies the torrent by hash.
 - Changing a category's operation (for example, from Move to Hardlink) requires approving the plan again.
 - Rollback works for torrents already removed from Transmission and checks each source again before deleting its library copy.
